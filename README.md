@@ -1,6 +1,6 @@
 # LizardKing
 
-**Lizard mode, grown into a complete controller.**
+**Lizard mode, grown into a complete gamepad, mouse and keyboard.**
 
 Without Steam, a Steam Controller falls back to lizard mode: a basic mouse
 and a few keys, just enough to get you to Steam. LizardKing is firmware for
@@ -53,6 +53,8 @@ pads are the mouse.
 Every key a keyboard has, on the two pads. It takes a little practice, and
 the Guide is there for it.
 
+![The button map: what each button does in the controller layer and in the keyboard layer](docs/buttonmap.png)
+
 ![Every page of the LizardKing key map: the left pad's pages on the left, the right pad's on the right](docs/keymap.png)
 
 How it all fits together: [docs/KEYBOARD_LAYOUT.md](docs/KEYBOARD_LAYOUT.md).
@@ -101,7 +103,7 @@ nRF52 core. On Windows the build also embeds the Guide, compiled with the
 make build                # build/out/LizardKing.uf2 and LizardKing-dev.uf2
 make flash                # install LizardKing.uf2 on the puck
 make flash KEEP_BONDS=1   # the dev UF2: keeps the puck's pairing
-make keymap-chart         # redraw docs/keymap.png from the firmware's key map
+make keymap-chart         # redraw docs/buttonmap.png and docs/keymap.png
 ```
 
 ## Credits and licence

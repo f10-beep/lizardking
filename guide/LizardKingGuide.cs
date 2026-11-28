@@ -2265,6 +2265,8 @@ namespace LizardKing
 		// drawn once, copied under every repaint
 		Bitmap backdrop;
 
+		// keys null: no key map, both controllers the same size (the
+		// README's button map)
 		public GuideWindow(KeyOverlay keys, bool installed)
 			: base(Theme.Bg, 1)
 		{
@@ -2274,7 +2276,8 @@ namespace LizardKing
 			int w = s.Width * 9 / 10, h = s.Height * 9 / 10;
 			Bounds = new Rectangle(s.X + (s.Width - w) / 2,
 					       s.Y + (s.Height - h) / 2, w, h);
-			keys.Changed += delegate { Redraw(KeyArea()); };
+			if (keys != null)
+				keys.Changed += delegate { Redraw(KeyArea()); };
 		}
 
 		// the panel in use, and the other one when a button held across
@@ -2326,7 +2329,9 @@ namespace LizardKing
 		Rectangle ArtArea(int i)
 		{
 			var q = Panel(i);
-			int h = i == KeyOverlay.LayerKbd ? (q.Height - Gap) / 2 : q.Height;
+			int h = i == KeyOverlay.LayerKbd && keys != null ?
+					(q.Height - Gap) / 2 :
+					q.Height;
 			return new Rectangle(q.X + 10, q.Y + 36, q.Width - 20, h - 44);
 		}
 
@@ -2354,7 +2359,7 @@ namespace LizardKing
 			for (int i = 0; i < 2; i++)
 				if (clip.IntersectsWith(Panel(i)))
 					PaintController(g, i, names[i]);
-			if (clip.IntersectsWith(KeyArea()))
+			if (keys != null && clip.IntersectsWith(KeyArea()))
 				PaintKeyMap(g, KeyArea());
 		}
 

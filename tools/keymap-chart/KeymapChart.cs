@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The README's key map illustration, drawn by the Guide's own small key map,
-// so it looks as the overlay does: each pad's pages in its own box, each
-// page where the other thumb rests to pick it, mirrored onto this pad (home
-// in the top inner corner of both).
+// The README's two pictures, drawn by the Guide's own code so they look as
+// it does. The button map is the Guide's two panels without its key map, so
+// both controllers are the same size. The key map is the small key map overlay:
+// each pad's pages in its own box, each page where the other thumb rests to
+// pick it, mirrored onto this pad (home in the top inner corner of both).
 //
-//   KeymapChart out.png < "~K pad zone k0..k7" lines (tools/keymap-lines.ps1)
+//   KeymapChart buttonmap.png keymap.png < "~K pad zone k0..k7" lines
+//   (tools/keymap-lines.ps1)
 
 using System;
 using System.Drawing;
@@ -32,8 +34,7 @@ namespace LizardKing
 			public Shot(int[,,] km)
 			{
 				Small = true;
-				Status = new CtlStatus { Connected = true, Battery = 80,
-							 Rssi = 60, Serial = "-" };
+				Status = Connected();
 				OnKeymap(km);
 			}
 
@@ -57,6 +58,73 @@ namespace LizardKing
 							Tile * S, Tile * S);
 				using (all)
 					return all.Clone(src, all.PixelFormat);
+			}
+		}
+
+		class GuideShot : GuideWindow
+		{
+			public GuideShot() : base(null, true)
+			{
+				OnStatus(Connected());
+			}
+
+			// the whole window with layer's panel lit
+			public Bitmap Picture(int layer, float scale)
+			{
+				OnState(new PuckState(layer, NoZone, NoZone, false));
+				var bmp = new Bitmap((int)(ClientSize.Width * scale),
+						     (int)(ClientSize.Height * scale),
+						     PixelFormat.Format32bppPArgb);
+				using (var g = Graphics.FromImage(bmp)) {
+					g.ScaleTransform(scale, scale);
+					Draw(g, ClientRectangle);
+				}
+				return bmp;
+			}
+		}
+
+		static CtlStatus Connected()
+		{
+			return new CtlStatus { Connected = true, Battery = 80,
+					       Rssi = 60, Serial = "-" };
+		}
+
+		// Both panels lit: the left half from a picture with the
+		// controller layer in use, the right half from one with the
+		// keyboard's. The title bar's chords act on the Guide on screen,
+		// so the picture leaves it out and closes the outline above the
+		// panels. Laid out w Guide pixels wide at the key map's scale.
+		static void ButtonMap(string path, int w)
+		{
+			const int Gap = 16, Top = TitleBar.Height;
+			var shot = new GuideShot();
+			int art = (int)(((w - 3 * Gap) / 2 - 20) *
+					ControllerArt.World.Height /
+					ControllerArt.World.Width);
+			int h = Gap + art + 44 + Gap;
+			shot.ClientSize = new Size(w, Top + art + 44 + Gap);
+			using (var ctl = shot.Picture(0, S))
+			using (var kbd = shot.Picture(KeyOverlay.LayerKbd, S))
+			using (var map = new Bitmap(w * S, h * S)) {
+				using (var g = Graphics.FromImage(map)) {
+					g.Clear(Theme.Bg);
+					int half = w * S / 2, body = (h - Gap) * S;
+					g.DrawImage(ctl, new Rectangle(0, Gap * S, half, body),
+						    new Rectangle(0, Top * S, half, body),
+						    GraphicsUnit.Pixel);
+					g.DrawImage(kbd,
+						    new Rectangle(half, Gap * S, half, body),
+						    new Rectangle(half, Top * S, half, body),
+						    GraphicsUnit.Pixel);
+					g.SmoothingMode = SmoothingMode.AntiAlias;
+					g.ScaleTransform(S, S);
+					using (var pen = new Pen(Theme.Edge, 2))
+					using (var p = Shape.Round(
+						       new RectangleF(1, 1, w - 2, h - 2),
+						       Shape.Window - 1))
+						g.DrawPath(pen, p);
+				}
+				map.Save(path, ImageFormat.Png);
 			}
 		}
 
@@ -112,8 +180,9 @@ namespace LizardKing
 						}
 					}
 				}
-				chart.Save(args[0], ImageFormat.Png);
+				chart.Save(args[1], ImageFormat.Png);
 			}
+			ButtonMap(args[0], w);
 		}
 	}
 }

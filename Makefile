@@ -115,7 +115,7 @@ keymap-chart:
 		'tools\keymap-chart\KeymapChart.cs'
 	powershell -NoProfile -ExecutionPolicy Bypass -Command \
 		". tools/keymap-lines.ps1; Get-KeymapLines '$(HID_H)'" | \
-		build/keymap-chart/KeymapChart.exe docs/keymap.png
+		build/keymap-chart/KeymapChart.exe docs/buttonmap.png docs/keymap.png
 
 # Raw mouse counts per swipe, per device (and what SendInput injects, as
 # Steam Input does), to compare pointer speeds in the same units.
