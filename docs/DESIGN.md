@@ -404,14 +404,17 @@ around any of Windows' safeguards:
   Windows user (not when it already is), then copies itself to
   `%LOCALAPPDATA%\Programs\LizardKing` (replacing an older copy, which it
   asks to quit first) and runs from there, with the Guide up. Installing
-  only adds an ordinary startup entry in `HKCU\...\Run`, visible in
-  Settings > Apps > Startup. Declined, the copy runs just this once and
+  only adds two per-user registry entries: a startup entry in
+  `HKCU\...\Run`, visible in Settings > Apps > Startup, and an
+  `HKCU\...\Uninstall` entry that lists it in Settings > Apps, whose
+  Uninstall runs the Guide with `--uninstall`. Opening it from the drive
+  again writes both afresh. Declined, the copy runs just this once and
   removes its folder when it quits (not when a newer copy takes over). The
   moment someone opens the exe is when they've chosen to use it, so that's
   when to ask. One path on purpose:
   Windows keeps an entry in Settings' list of tray icons for every path an
-  icon ever came from. Nothing needs admin rights. Uninstall from the tray
-  icon removes the folder and the entry.
+  icon ever came from. Nothing needs admin rights. Uninstall, from the
+  tray icon or Settings, removes the folder and both entries.
 - The volume is synthesized on the fly (`LizardKing/guide_drive.cpp`): a FAT12
   boot sector, FAT and root directory computed from the README and the exe
   embedded at build time as `LizardKing/guide_exe.h` (generated with `xxd`,

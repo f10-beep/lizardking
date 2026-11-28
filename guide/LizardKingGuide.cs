@@ -2710,15 +2710,17 @@ namespace LizardKing
 	}
 
 	// Per-user: every copy started from the drive runs from
-	// %LOCALAPPDATA%\Programs\LizardKing, and installing adds only an
-	// ordinary HKCU Run entry, visible in Settings > Apps > Startup. One path
-	// keeps one entry in Windows' list of tray icons, which never forgets a
-	// path. Uninstall removes both, as does quitting a copy that isn't
-	// installed. Nothing needs admin rights.
+	// %LOCALAPPDATA%\Programs\LizardKing, and installing adds only HKCU
+	// entries: Run (Settings > Apps > Startup) and Uninstall (Settings > Apps).
+	// One path keeps one entry in Windows' list of tray icons, which never
+	// forgets a path. Uninstall removes the folder and both entries, as does
+	// quitting a copy that isn't installed. Nothing needs admin rights.
 	static class Install
 	{
 		const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 		const string RunName = "LizardKing Guide";
+		const string AppsKey =
+			@"Software\Microsoft\Windows\CurrentVersion\Uninstall\LizardKingGuide";
 
 		static string Programs
 		{
@@ -2749,7 +2751,7 @@ namespace LizardKing
 			}
 		}
 
-		public static bool StartsAtSignIn
+		public static bool Installed
 		{
 			get {
 				using (var k = Registry.CurrentUser.OpenSubKey(RunKey))
@@ -2757,13 +2759,24 @@ namespace LizardKing
 			}
 		}
 
-		public static void StartAtSignIn(bool on)
+		// Starts at sign-in, and is listed in Settings > Apps, whose
+		// Uninstall runs UninstallString.
+		public static void Register()
 		{
-			using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) {
-				if (on)
-					k.SetValue(RunName, "\"" + Exe + "\"");
-				else
-					k.DeleteValue(RunName, false);
+			string exe = "\"" + Exe + "\"";
+			using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+				k.SetValue(RunName, exe);
+			using (var k = Registry.CurrentUser.CreateSubKey(AppsKey)) {
+				k.SetValue("DisplayName", "LizardKing Guide");
+				k.SetValue("Publisher", "LizardKing");
+				k.SetValue("DisplayIcon", Exe);
+				k.SetValue("InstallLocation", Dir);
+				k.SetValue("UninstallString", exe + " --uninstall");
+				k.SetValue("EstimatedSize",
+					   (int)(new FileInfo(Exe).Length / 1024),
+					   RegistryValueKind.DWord);
+				k.SetValue("NoModify", 1, RegistryValueKind.DWord);
+				k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
 			}
 		}
 
@@ -2781,7 +2794,9 @@ namespace LizardKing
 
 		public static void Uninstall()
 		{
-			StartAtSignIn(false);
+			using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+				k.DeleteValue(RunName, false);
+			Registry.CurrentUser.DeleteSubKeyTree(AppsKey, false);
 			// the running exe can't delete itself: a short-lived cmd
 			// removes the folder once this process has exited
 			var psi = new ProcessStartInfo("cmd.exe",
@@ -3051,18 +3066,27 @@ namespace LizardKing
 				}
 			}
 
+			// Settings > Apps > Uninstall; the running copy has quit by
+			// now, so its folder can go
+			if (args.Length == 1 && args[0] == "--uninstall") {
+				Install.Uninstall();
+				mutex.ReleaseMutex();
+				return 0;
+			}
+
 			// Started from the puck's drive: run from the per-user copy,
 			// since the drive can be hidden while the Guide is open. The
 			// running copy has quit by now, so its exe can be replaced.
 			// The mutex goes before the copy starts: finding it held, the
 			// copy would ask to quit, and with no one listening the
-			// request would end the copy itself.
+			// request would end the copy itself. An install registers
+			// again, which brings an older one's entries up to date.
 			if (!demo && FromRemovableDrive()) {
-				bool install = !Install.StartsAtSignIn && AskToInstall();
+				bool install = Install.Installed || AskToInstall();
 				try {
 					Install.Copy();
 					if (install)
-						Install.StartAtSignIn(true);
+						Install.Register();
 					mutex.ReleaseMutex();
 					Process.Start(Install.Exe, "--open");
 				} catch (Exception ex) {
@@ -3073,7 +3097,7 @@ namespace LizardKing
 				return 0;
 			}
 
-			bool installed = Install.StartsAtSignIn;
+			bool installed = Install.Installed;
 			// opened by hand (from the drive, or a dev build) it starts
 			// with the Guide up; started at sign-in, closed
 			bool takenOver = Run(demo, quit, !installed || open);
@@ -3174,7 +3198,8 @@ namespace LizardKing
 			uninstall.Click += delegate {
 				var r = MessageBox.Show(
 					"Remove the LizardKing Guide from this user account?\n\n" +
-					"This deletes " + Install.Dir + " and its startup entry.",
+					"This deletes " + Install.Dir + " and its entries in " +
+					"Settings > Apps.",
 					"LizardKing Guide", MessageBoxButtons.OKCancel,
 					MessageBoxIcon.Question);
 				if (r != DialogResult.OK)
@@ -3182,7 +3207,7 @@ namespace LizardKing
 				Install.Uninstall();
 				Application.Exit();
 			};
-			uninstall.Visible = Install.StartsAtSignIn;
+			uninstall.Visible = Install.Installed;
 			var quit = new ToolStripMenuItem("Quit");
 			quit.Click += delegate { Application.Exit(); };
 			m.Items.AddRange(new ToolStripItem[] {
@@ -3194,15 +3219,27 @@ namespace LizardKing
 		// The controller's own outline, lime fading to green with a dark
 		// rim, the two pads cut in dark (it reads as a face), wearing a gold
 		// crown: still legible at 16 px. Drawn rather than shipped as a
-		// file.
+		// file; the build embeds it in the exe too (tools/icon).
 		public static Icon MakeIcon()
 		{
+			using (var bmp = DrawIcon(32)) {
+				IntPtr h = bmp.GetHicon();
+				var icon = (Icon)Icon.FromHandle(h).Clone();
+				Native.DestroyIcon(h);
+				return icon;
+			}
+		}
+
+		// drawn on a 32-unit grid, scaled to size
+		public static Bitmap DrawIcon(int size)
+		{
 			const int S = 32;
-			using (var bmp = new Bitmap(S, S))
+			var bmp = new Bitmap(size, size);
 			using (var g = Graphics.FromImage(bmp))
 			using (var body = ControllerArt.Body()) {
 				g.Clear(Color.Transparent);
 				g.SmoothingMode = SmoothingMode.AntiAlias;
+				g.ScaleTransform(size / (float)S, size / (float)S);
 				var b = body.GetBounds();
 				float k = (S - 2) / b.Width;
 				// sits on the bottom edge, leaving the top for the crown
@@ -3233,11 +3270,8 @@ namespace LizardKing
 									      300, 300),
 							       40))
 							g.FillPath(dark, pad);
-				IntPtr h = bmp.GetHicon();
-				var icon = (Icon)Icon.FromHandle(h).Clone();
-				Native.DestroyIcon(h);
-				return icon;
 			}
+			return bmp;
 		}
 	}
 }
