@@ -63,7 +63,7 @@ namespace LizardKing
 
 		class GuideShot : GuideWindow
 		{
-			public GuideShot() : base(null, true)
+			public GuideShot() : base(null)
 			{
 				OnStatus(Connected());
 			}

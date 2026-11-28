@@ -23,12 +23,11 @@
 // ("~m" -> "KM" lines), so it always matches the flashed layout. "KS" lines
 // report the layer, both thumbs' zones and Shift; "KT" carries the status
 // and the key map switches, which
-// the puck owns; "KG" turns the Guide on or off; "KI" (Guide + Start) asks
-// to install.
+// the puck owns; "KG" turns the Guide on or off.
 //
-// Started from the puck's drive it copies itself to the per-user folder and
-// runs from there; it starts at sign-in only once the user asks to install
-// (Guide + Start).
+// Started from the puck's drive it asks to install, copies itself to the
+// per-user folder and runs from there; not installed, it removes that copy
+// when it quits.
 //
 // Build: guide/build.cmd (with Gpu.cs). --demo cycles fake states without
 // a puck.
@@ -827,8 +826,6 @@ namespace LizardKing
 				app.Post(delegate { app.OnStatus(st); });
 			} else if (f.Length == 1 && f[0] == "KG") {
 				app.Post(delegate { app.ToggleGuide(); });
-			} else if (f.Length == 1 && f[0] == "KI") {
-				app.Post(delegate { app.InstallChord(); });
 			}
 		}
 	}
@@ -1056,20 +1053,6 @@ namespace LizardKing
 		}
 	}
 
-	// One chord in a title bar's cheat sheet; a prompt (the install chord
-	// until installed) is outlined.
-	struct Chord
-	{
-		public string Text;
-		public bool Prompt;
-
-		public Chord(string text, bool prompt)
-		{
-			Text = text;
-			Prompt = prompt;
-		}
-	}
-
 	// The title bar shared by the Guide and the key map: title and status
 	// chip on the left, the chords that act on the window on the right.
 	static class TitleBar
@@ -1090,7 +1073,7 @@ namespace LizardKing
 		};
 
 		public static void Paint(Graphics g, float width, string title,
-					 CtlStatus st, Chord[] chords)
+					 CtlStatus st, string[] chords)
 		{
 			g.SmoothingMode = SmoothingMode.AntiAlias;
 			g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
@@ -1104,22 +1087,15 @@ namespace LizardKing
 			// right to left, so the first chord sits furthest left
 			float x = width - pad;
 			for (int i = chords.Length - 1; i >= 0; i--) {
-				var c = chords[i];
-				float w = g.MeasureString(c.Text, Small).Width + 24;
+				float w = g.MeasureString(chords[i], Small).Width + 24;
 				x -= w;
 				var r = new RectangleF(x, cy - 15, w, 30);
 				x -= 8;
-				using (var b = new SolidBrush(c.Prompt ? Theme.AccentFill :
-									 Theme.Cell))
+				using (var b = new SolidBrush(Theme.Cell))
 				using (var p = Shape.Round(r, 7))
 					g.FillPath(b, p);
-				if (c.Prompt) {
-					using (var pen = new Pen(Theme.Accent, 1.5f))
-					using (var p = Shape.Round(r, 7))
-						g.DrawPath(pen, p);
-				}
 				using (var b = new SolidBrush(Theme.Ink))
-					g.DrawString(c.Text, Small, b, r, Center);
+					g.DrawString(chords[i], Small, b, r, Center);
 			}
 		}
 	}
@@ -1588,9 +1564,8 @@ namespace LizardKing
 				return;
 			}
 			TitleBar.Paint(g, ClientSize.Width, "Key map", status,
-				       new[] { new Chord(low ? "Guide + right pad: move up" :
-							       "Guide + right pad: move down",
-							 false) });
+				       new[] { low ? "Guide + right pad: move up" :
+						     "Guide + right pad: move down" });
 			g.TranslateTransform(0, HeaderH - TitleTuck);
 			PaintKeys(g, Large, true, true, 1);
 		}
@@ -2260,18 +2235,16 @@ namespace LizardKing
 		readonly Font label = new Font("Segoe UI", 46f, GraphicsUnit.Pixel);
 		PuckState state;
 		InputState input;
-		readonly bool installed;
 		// the window edge, panels and scale texture, which never change:
 		// drawn once, copied under every repaint
 		Bitmap backdrop;
 
 		// keys null: no key map, both controllers the same size (the
 		// README's button map)
-		public GuideWindow(KeyOverlay keys, bool installed)
+		public GuideWindow(KeyOverlay keys)
 			: base(Theme.Bg, 1)
 		{
 			this.keys = keys;
-			this.installed = installed;
 			var s = Screen.PrimaryScreen.WorkingArea;
 			int w = s.Width * 9 / 10, h = s.Height * 9 / 10;
 			Bounds = new Rectangle(s.X + (s.Width - w) / 2,
@@ -2388,28 +2361,22 @@ namespace LizardKing
 
 		void PaintHeader(Graphics g)
 		{
-			var chords = new List<Chord> {
-				new Chord("Guide: close", false),
+			var chords = new[] {
+				"Guide: close",
 				// each says what it will do now
-				new Chord(new[] { "Guide + left pad: show key map",
-						  "Guide + left pad: small key map",
-						  "Guide + left pad: hide key map" }
-						  [status.KeymapSize % 3],
-					  false),
-				new Chord(status.KeymapLow ? "Guide + right pad: key map up" :
-							     "Guide + right pad: key map down",
-					  false),
-				new Chord("Guide + Back: controller off", false),
+				new[] { "Guide + left pad: show key map",
+					"Guide + left pad: small key map",
+					"Guide + left pad: hide key map" }
+					[status.KeymapSize % 3],
+				status.KeymapLow ? "Guide + right pad: key map up" :
+						   "Guide + right pad: key map down",
+				"Guide + Back: controller off",
 			};
-			// until installed, the next step is outlined
-			if (!installed)
-				chords.Add(new Chord("Guide + Start: install", true));
 			// a puck tuned from the console isn't showing what ships
 			TitleBar.Paint(g, ClientSize.Width,
 				       status.Dev ? "LizardKing Guide · dev overrides" :
 						    "LizardKing Guide",
-				       status,
-				       chords.ToArray());
+				       status, chords);
 		}
 
 		static GraphicsPath Rounded(RectangleF r, float rad)
@@ -2746,7 +2713,8 @@ namespace LizardKing
 	// %LOCALAPPDATA%\Programs\LizardKing, and installing adds only an
 	// ordinary HKCU Run entry, visible in Settings > Apps > Startup. One path
 	// keeps one entry in Windows' list of tray icons, which never forgets a
-	// path. Uninstall removes both. Nothing needs admin rights.
+	// path. Uninstall removes both, as does quitting a copy that isn't
+	// installed. Nothing needs admin rights.
 	static class Install
 	{
 		const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -2802,13 +2770,13 @@ namespace LizardKing
 		// The drive's files are read-only and a copy keeps that flag, so an
 		// earlier copy would refuse to be overwritten: clear it on both
 		// ends.
-		public static void CopyTo(string path)
+		public static void Copy()
 		{
-			Directory.CreateDirectory(Path.GetDirectoryName(path));
-			if (File.Exists(path))
-				File.SetAttributes(path, FileAttributes.Normal);
-			File.Copy(Application.ExecutablePath, path, true);
-			File.SetAttributes(path, FileAttributes.Normal);
+			Directory.CreateDirectory(Dir);
+			if (File.Exists(Exe))
+				File.SetAttributes(Exe, FileAttributes.Normal);
+			File.Copy(Application.ExecutablePath, Exe, true);
+			File.SetAttributes(Exe, FileAttributes.Normal);
 		}
 
 		public static void Uninstall()
@@ -2820,6 +2788,11 @@ namespace LizardKing
 				"/c timeout /t 2 /nobreak >nul & rd /s /q \"" + Dir + "\"");
 			psi.CreateNoWindow = true;
 			psi.UseShellExecute = false;
+			// The current directory is inherited from the copy opened
+			// on the puck's drive, hidden by now, and a process can't
+			// start in a directory that's gone ("The directory name is
+			// invalid"). Nor may it start inside Dir, which it removes.
+			psi.WorkingDirectory = Environment.SystemDirectory;
 			Process.Start(psi);
 		}
 	}
@@ -2832,7 +2805,6 @@ namespace LizardKing
 		readonly GuideWindow guide;
 		readonly Toast toast = new Toast();
 		readonly HintCard hint = new HintCard();
-		readonly bool installed;
 		readonly System.Windows.Forms.Timer beats =
 			new System.Windows.Forms.Timer();
 		bool guideUp;
@@ -2847,11 +2819,10 @@ namespace LizardKing
 
 		public event Action<string> StatusChanged;
 
-		public App(bool guideUp, bool installed)
+		public App(bool guideUp)
 		{
-			this.installed = installed;
 			this.guideUp = guideUp;
-			guide = new GuideWindow(Keys, installed);
+			guide = new GuideWindow(Keys);
 			// reaching for another keyboard or mouse puts the Guide away,
 			// a safety net beside the Guide button
 			Keys.Dismiss += delegate {
@@ -2946,14 +2917,6 @@ namespace LizardKing
 		public void ShowHint()
 		{
 			hint.Appear();
-		}
-
-		public void InstallChord()
-		{
-			if (installed)
-				toast.Say("Installed");
-			else
-				Program.InstallNow();
 		}
 
 		public void OnConnected(string port)
@@ -3095,8 +3058,11 @@ namespace LizardKing
 			// copy would ask to quit, and with no one listening the
 			// request would end the copy itself.
 			if (!demo && FromRemovableDrive()) {
+				bool install = !Install.StartsAtSignIn && AskToInstall();
 				try {
-					Install.CopyTo(Install.Exe);
+					Install.Copy();
+					if (install)
+						Install.StartAtSignIn(true);
 					mutex.ReleaseMutex();
 					Process.Start(Install.Exe, "--open");
 				} catch (Exception ex) {
@@ -3108,10 +3074,14 @@ namespace LizardKing
 			}
 
 			bool installed = Install.StartsAtSignIn;
-			// opened by hand (from the drive, or just installed) it starts
+			// opened by hand (from the drive, or a dev build) it starts
 			// with the Guide up; started at sign-in, closed
-			Run(demo, quit, installed, !installed || open);
+			bool takenOver = Run(demo, quit, !installed || open);
 			mutex.ReleaseMutex();
+			// a copy run just this once leaves nothing behind, unless a
+			// newer one is taking its place
+			if (!installed && !takenOver && Install.IsUserCopy)
+				Install.Uninstall();
 			return 0;
 		}
 
@@ -3125,40 +3095,25 @@ namespace LizardKing
 			}
 		}
 
-		public static void InstallNow()
+		static bool AskToInstall()
 		{
-			var r = MessageBox.Show(
+			return MessageBox.Show(
 				"Install the LizardKing Guide for this Windows user?\n\n" +
-				"It starts when you sign in. Hold the Guide button " +
-				"to open the Guide. Remove it any time from its tray icon (Uninstall) or " +
-				"turn it off in Settings > Apps > Startup.",
-				"LizardKing Guide", MessageBoxButtons.OKCancel,
+				"It starts when you sign in, and holding the Guide " +
+				"button opens it. Turn it off in Settings > Apps > " +
+				"Startup, or remove it from its tray icon " +
+				"(Uninstall).\n\n" +
+				"No runs it just this once.",
+				"LizardKing Guide", MessageBoxButtons.YesNo,
 				MessageBoxIcon.Question, MessageBoxDefaultButton.Button1,
-				MessageBoxOptions.DefaultDesktopOnly);
-			if (r != DialogResult.OK)
-				return;
-			try {
-				// a dev build installs itself; the per-user copy is
-				// already in place
-				if (!Install.IsUserCopy)
-					Install.CopyTo(Install.Exe);
-				Install.StartAtSignIn(true);
-				// a fresh start, which takes over from this one, sees
-				// that it is installed
-				Process.Start(Install.Exe, "--open");
-			} catch (Exception ex) {
-				MessageBox.Show("Could not install the Guide:\n" +
-						ex.Message, "LizardKing Guide",
-						MessageBoxButtons.OK, MessageBoxIcon.Error,
-						MessageBoxDefaultButton.Button1,
-						MessageBoxOptions.DefaultDesktopOnly);
-			}
+				MessageBoxOptions.DefaultDesktopOnly) == DialogResult.Yes;
 		}
 
-		static void Run(bool demo, EventWaitHandle quit, bool installed,
-				bool guideUp)
+		// true when it quit for a newer copy taking over
+		static bool Run(bool demo, EventWaitHandle quit, bool guideUp)
 		{
-			var app = new App(guideUp, installed);
+			var app = new App(guideUp);
+			bool takenOver = false;
 			var tray = new NotifyIcon();
 			tray.Icon = MakeIcon();
 			tray.ContextMenuStrip = Menu(app, tray);
@@ -3186,6 +3141,7 @@ namespace LizardKing
 				}
 				var t = new Thread(delegate() {
 					quit.WaitOne();
+					takenOver = true;
 					app.Post(delegate { Application.Exit(); });
 				});
 				t.IsBackground = true;
@@ -3194,6 +3150,7 @@ namespace LizardKing
 			Application.Run(app.Keys);
 			tray.Visible = false;
 			tray.Dispose();
+			return takenOver;
 		}
 
 		// NotifyIcon refuses a tooltip of 64 characters or more
@@ -3225,9 +3182,7 @@ namespace LizardKing
 				Install.Uninstall();
 				Application.Exit();
 			};
-			// a copy from the drive is in the user folder before it is
-			// installed, so there is something to remove then too
-			uninstall.Visible = File.Exists(Install.Exe);
+			uninstall.Visible = Install.StartsAtSignIn;
 			var quit = new ToolStripMenuItem("Quit");
 			quit.Click += delegate { Application.Exit(); };
 			m.Items.AddRange(new ToolStripItem[] {

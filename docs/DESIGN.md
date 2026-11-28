@@ -89,10 +89,9 @@ anyway: you stop to read.
 | Guide + left pad click | key map large / small / off | yes |
 | Guide + right pad click | key map up / down | yes |
 | Guide + Back | the controller off, as Steam's "turn off controller" | no |
-| Guide + Start | install the Guide | yes |
 
 - A switch confirms on the pads: two bumps for on, one for off. Moving the
-  key map and asking to install bump once. A chord that needs the Guide,
+  key map bumps once. A chord that needs the Guide,
   pressed without it, bumps once and does nothing.
 - The back buttons are plain buttons: no gestures, no delay. In the
   keyboard layer all four together send Ctrl + Shift + Alt + Win, which
@@ -324,8 +323,7 @@ How it works:
 - It reads the puck's serial port. The key table comes from the firmware
   (`~m`), so it always matches what's flashed. `KS layer zoneR zoneL
   shift` arrives whenever the layer, a thumb's zone or Shift changes; `KG`
-  on a Guide on/off press; `KI` on
-  Guide + Start; `KT connected battery charge signal keymap low dev
+  on a Guide on/off press; `KT connected battery charge signal keymap low dev
   serial` about
   once a second and at once when a switch changes; `KB
   buttons lt rt lx ly rx ry lpx lpy rpx rpy own0 own1 mx my mw` for the
@@ -369,7 +367,7 @@ How it works:
 - The Guide and the key map share one title bar (same code, same look):
   title, then a status chip with the controller's battery (a bolt while
   charging, amber at 15% and below) and signal bars, or "Controller
-  asleep"; and a middle slot with the install chord until installed.
+  asleep"; then the chords that act on it.
 - Practice mode is held by a heartbeat: every 250 ms the Guide's window
   thread asks for the input (`~g`), and the puck keeps it from the PC only
   while those keep coming (at most a second apart) and the port is open,
@@ -383,7 +381,7 @@ How it works:
   tells a newcomer where to look). Like the toast, it is click-through. A
   Windows notification can't carry a picture without registering the app
   with the Start menu, and doubled the app's name in its header. Its menu holds only what has no chord:
-  Uninstall (while the per-user copy exists) and Quit.
+  Uninstall (when installed) and Quit.
 - One instance at a time: a newly started copy (an update, a dev build)
   asks the running one to quit and takes over the serial port. `--demo`
   cycles fake states without a puck and runs alongside a real copy.
@@ -401,14 +399,18 @@ around any of Windows' safeguards:
   puck being unplugged hides it too. No PC is ever shown the drive
   uninvited.
 - Nothing runs by itself and nothing starts at sign-in unless asked.
-  Started from the drive, the Guide copies itself to
+  Opened from the drive, the Guide asks once whether to install for this
+  Windows user (not when it already is), then copies itself to
   `%LOCALAPPDATA%\Programs\LizardKing` (replacing an older copy, which it
-  asks to quit first) and runs from there, with the Guide up. Guide +
-  Start asks to install for this Windows user, which only adds an ordinary
-  startup entry in `HKCU\...\Run`, visible in Settings > Apps > Startup.
-  One path on purpose: Windows keeps an entry in Settings' list of tray
-  icons for every path an icon ever came from. Nothing needs admin rights.
-  Uninstall from the tray icon removes the folder and the entry.
+  asks to quit first) and runs from there, with the Guide up. Installing
+  only adds an ordinary startup entry in `HKCU\...\Run`, visible in
+  Settings > Apps > Startup. Declined, the copy runs just this once and
+  removes its folder when it quits (not when a newer copy takes over). The
+  moment someone opens the exe is when they've chosen to use it, so that's
+  when to ask. One path on purpose:
+  Windows keeps an entry in Settings' list of tray icons for every path an
+  icon ever came from. Nothing needs admin rights. Uninstall from the tray
+  icon removes the folder and the entry.
 - The volume is synthesized on the fly (`LizardKing/guide_drive.cpp`): a FAT12
   boot sector, FAT and root directory computed from the README and the exe
   embedded at build time as `LizardKing/guide_exe.h` (generated with `xxd`,

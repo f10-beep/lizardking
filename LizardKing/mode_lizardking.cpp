@@ -1681,7 +1681,7 @@ static void guideChord(uint32_t btn)
 		s_offPending = true;
 		return;
 	}
-	if (!(btn & (TB_RPADC | TB_LPADC | TB_VIEW)))
+	if (!(btn & (TB_RPADC | TB_LPADC)))
 		return;
 	if (!Serial) {
 		// these need the Guide
@@ -1691,11 +1691,8 @@ static void guideChord(uint32_t btn)
 	if (btn & TB_LPADC) {
 		s_keymapSize = (uint8_t)((s_keymapSize + 1) % 3);
 		confirm(s_keymapSize);
-	} else if (btn & TB_RPADC) {
-		s_keymapLow = !s_keymapLow;
-		bumpBoth();
 	} else {
-		Serial.printf("KI\n");
+		s_keymapLow = !s_keymapLow;
 		bumpBoth();
 	}
 	// report the switches now rather than within the second
