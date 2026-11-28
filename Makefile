@@ -110,8 +110,9 @@ bench:
 		'guide\LizardKingGuide.cs' 'guide\Gpu.cs' 'tools\bench\Bench.cs'
 	build/bench/Bench.exe 20
 
-# The README's key map chart (docs/keymap.png), drawn by the Guide's own
-# small key map from KEYMAP in the source. Redraw it when the key map changes.
+# The README's pictures, drawn by the Guide's own code: the button map, the
+# key map chart (its small key map, from KEYMAP in the source) and the icon.
+# Redraw them when the key map, the Guide or the icon changes.
 keymap-chart:
 	mkdir -p build/keymap-chart
 	"$(CSC)" -nologo -target:exe -optimize+ -main:LizardKing.KeymapChart \
@@ -121,7 +122,8 @@ keymap-chart:
 		'tools\keymap-chart\KeymapChart.cs'
 	powershell -NoProfile -ExecutionPolicy Bypass -Command \
 		". tools/keymap-lines.ps1; Get-KeymapLines '$(HID_H)'" | \
-		build/keymap-chart/KeymapChart.exe docs/buttonmap.png docs/keymap.png
+		build/keymap-chart/KeymapChart.exe docs/buttonmap.png docs/keymap.png \
+		docs/icon.png
 
 # Raw mouse counts per swipe, per device (and what SendInput injects, as
 # Steam Input does), to compare pointer speeds in the same units.

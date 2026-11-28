@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The README's two pictures, drawn by the Guide's own code so they look as
-// it does. The button map is the Guide's two panels without its key map, so
+// The README's pictures, drawn by the Guide's own code so they look as it
+// does: the icon (the Guide's, and the exe's), and two charts. The button map is the Guide's two panels without its key map, so
 // both controllers are the same size. The key map is the small key map overlay:
 // each pad's pages in its own box, each page where the other thumb rests to
 // pick it, mirrored onto this pad (home in the top inner corner of both).
 //
-//   KeymapChart buttonmap.png keymap.png < "~K pad zone k0..k7" lines
+//   KeymapChart buttonmap.png keymap.png icon.png < "~K pad zone k0..k7" lines
 //   (tools/keymap-lines.ps1)
 
 using System;
@@ -183,6 +183,8 @@ namespace LizardKing
 				chart.Save(args[1], ImageFormat.Png);
 			}
 			ButtonMap(args[0], w);
+			using (var icon = Program.DrawIcon(256))
+				icon.Save(args[2], ImageFormat.Png);
 		}
 	}
 }

@@ -1,3 +1,5 @@
+<img src="docs/icon.png" alt="" width="128" align="right">
+
 # LizardKing
 
 **Lizard mode, grown into a complete gamepad, mouse and keyboard.**
