@@ -1803,6 +1803,9 @@ namespace LizardKing
 		}
 
 		public static readonly PointF PadL = P(449, 628), PadR = P(1015, 628);
+		// degrees each pad turns, clockwise on the left, as measured off
+		// the controller
+		public const float PadCant = 9;
 
 		// A pad as the mouse, in the pad's own frame: a surface that moves
 		// with what the PC gets, so the trackball's roll and glide and the
@@ -2003,7 +2006,7 @@ namespace LizardKing
 					bool click = inp.Has(i == 0 ? Btn.LPadC : Btn.RPadC);
 					var st = g.Save();
 					g.TranslateTransform(c.X, c.Y);
-					g.RotateTransform(i == 0 ? 3 : -3);
+					g.RotateTransform(i == 0 ? PadCant : -PadCant);
 					using (var r = RoundRect(0, 0, 312, 312, 34)) {
 						// lit only while clicked: the dot shows the
 						// touch
@@ -3263,13 +3266,18 @@ namespace LizardKing
 				using (var rim = new Pen(Theme.AccentFill, 1.6f / k))
 					g.DrawPath(rim, body);
 				using (var dark = new SolidBrush(Theme.AccentFill))
-					foreach (var c in new[] { ControllerArt.PadL,
-								  ControllerArt.PadR })
-						using (var pad = Shape.Round(
-							       new RectangleF(c.X - 150, c.Y - 150,
-									      300, 300),
-							       40))
-							g.FillPath(dark, pad);
+				using (var pad = Shape.Round(
+					       new RectangleF(-150, -150, 300, 300), 40))
+					for (int i = 0; i < 2; i++) {
+						var c = i == 0 ? ControllerArt.PadL :
+								 ControllerArt.PadR;
+						var st = g.Save();
+						g.TranslateTransform(c.X, c.Y);
+						g.RotateTransform(i == 0 ? ControllerArt.PadCant :
+									  -ControllerArt.PadCant);
+						g.FillPath(dark, pad);
+						g.Restore(st);
+					}
 			}
 			return bmp;
 		}
