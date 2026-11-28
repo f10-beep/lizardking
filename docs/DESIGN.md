@@ -17,9 +17,10 @@ One composite device, pid.codes test ID `1209:0001`:
 | Interface | What | Why |
 |-----------|------|-----|
 | 0 | Xbox 360 XInput pad (interface 0 of the genuine pad) | the most widely supported gamepad |
-| 1 | HID keyboard + mouse + media keys + Sleep / Power | needs no driver, so it works at login and in UAC prompts |
+| 1 | HID keyboard + media keys + Sleep / Power | needs no driver, so it works at login and in UAC prompts |
 | 2–3 | CDC serial | the Guide's link and the console (`~b` reboots into the UF2 bootloader for `make flash`) |
 | 4 | Mass storage: read-only guide drive | carries the Windows Guide to any PC (see Guide drive) |
+| 5 | HID mouse | its own interface, or Windows can misread the wheel (see Smooth scrolling) |
 
 - Windows' Xbox driver (`xusb22.inf`) only binds a composite interface
   through the compatible ID `USB\MS_COMP_XUSB10`, which interface 0
@@ -488,7 +489,13 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   wheel coast, slowing ×0.996 per report until under 0.008; a thumb back
   on the left pad catches it, and slow scrolling stops dead.
 - **Smooth scrolling:** the mouse exposes the HID Resolution Multiplier
-  (1..120), so Windows reads the wheel in 1/120 notches.
+  (1..120), so Windows reads the wheel in 1/120 notches. The mouse has a
+  HID interface of its own: while it shared one with the keyboard's
+  collections, Windows set the multiplier yet read the wheel in whole
+  notches after about a third of enumerations (scrolling 120× too fast),
+  with the same USB traffic either way. Windows sets the multiplier again
+  on every reconnect, hibernate included, so the puck keeps whatever it
+  was last told.
 
 What did not work, so it isn't tried again:
 

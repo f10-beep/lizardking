@@ -191,7 +191,7 @@ enum { LY_CTRL, LY_KBD, LY_N };
 	 TB_L2)
 #define LK_PADCLICK (TB_RPADC | TB_LPADC)
 
-// ---- USB: XInput interface 0 + one HID keyboard/mouse interface + CDC ----
+// ---- USB: XInput interface 0 + HID keyboard + CDC + drive + HID mouse ----
 
 enum {
 	RID_KBD = 1,
@@ -200,114 +200,62 @@ enum {
 	RID_MEDIA = 4,
 	RID_SYSTEM = 5
 };
-// Mouse with the Resolution Multiplier feature in the wheel's logical
-// collection (Microsoft's "enhanced wheel" layout): logical 0..1 maps to a
-// physical multiplier of 1..120, so a host that sets it reads the wheel in
-// 1/120 notches. Input report: buttons, x, y, wheel (4 bytes).
-static const uint8_t LK_HID_DESC[] = {
+static const uint8_t LK_KBD_DESC[] = {
 	TUD_HID_REPORT_DESC_KEYBOARD(HID_REPORT_ID(RID_KBD)),
-	0x05,
-	0x01, // Usage Page (Generic Desktop)
-	0x09,
-	0x02, // Usage (Mouse)
-	0xA1,
-	0x01, // Collection (Application)
-	0x85,
-	RID_MOUSE, //   Report ID
-	0x09,
-	0x01, //   Usage (Pointer)
-	0xA1,
-	0x00, //   Collection (Physical)
-	0x05,
-	0x09, //     Usage Page (Button)
-	0x19,
-	0x01,
-	0x29,
-	0x05, //     Usage Min 1, Max 5
-	0x15,
-	0x00,
-	0x25,
-	0x01, //     Logical 0..1
-	0x95,
-	0x05,
-	0x75,
-	0x01,
-	0x81,
-	0x02, //     5 x 1 bit, Input
-	0x95,
-	0x01,
-	0x75,
-	0x03,
-	0x81,
-	0x03, //     3 bit pad
-	0x05,
-	0x01, //     Usage Page (Generic Desktop)
-	0x09,
-	0x30,
-	0x09,
-	0x31, //     Usage X, Y
-	0x15,
-	0x81,
-	0x25,
-	0x7F, //     Logical -127..127
-	0x75,
-	0x08,
-	0x95,
-	0x02,
-	0x81,
-	0x06, //     2 x 8 bit, Input Rel
-	0xA1,
-	0x02, //     Collection (Logical)
-	0x85,
-	RID_WHEEL_MULT, //       Report ID
-	0x09,
-	0x48, //       Usage (Resolution Multiplier)
-	0x15,
-	0x00,
-	0x25,
-	0x01, //       Logical 0..1
-	0x35,
-	0x01,
-	0x45,
-	LK_WHEEL_HIRES, //       Physical 1..120
-	0x75,
-	0x02,
-	0x95,
-	0x01,
-	0xB1,
-	0x02, //       2 bit, Feature
-	0x75,
-	0x06,
-	0xB1,
-	0x03, //       6 bit pad
-	0x85,
-	RID_MOUSE, //       Report ID
-	0x09,
-	0x38, //       Usage (Wheel)
-	0x15,
-	0x81,
-	0x25,
-	0x7F, //       Logical -127..127
-	0x35,
-	0x00,
-	0x45,
-	0x00, //       Physical 0
-	0x75,
-	0x08,
-	0x95,
-	0x01,
-	0x81,
-	0x06, //       8 bit, Input Rel
-	0xC0, //     End Collection
-	0xC0, //   End Collection
-	0xC0, // End Collection
 	// media keys: one 16-bit consumer usage, 0 = none
 	TUD_HID_REPORT_DESC_CONSUMER(HID_REPORT_ID(RID_MEDIA)),
 	// Sleep and Power: 1 power down, 2 sleep, 0 none. Windows does with
 	// them what it does with the PC's own buttons.
 	TUD_HID_REPORT_DESC_SYSTEM_CONTROL(HID_REPORT_ID(RID_SYSTEM)),
 };
-static Adafruit_USBD_HID g_lkHid;
+// Mouse with the Resolution Multiplier feature in the wheel's logical
+// collection (Microsoft's "enhanced wheel" layout): logical 0..1 maps to a
+// physical multiplier of 1..120, so a host that sets it reads the wheel in
+// 1/120 notches. Input report: buttons, x, y, wheel (4 bytes).
+// It needs an interface of its own: sharing one with the keyboard's
+// collections, Windows sets the multiplier yet in about a third of
+// enumerations still reads the wheel in whole notches.
+// clang-format off
+static const uint8_t LK_MOUSE_DESC[] = {
+	0x05, 0x01,		// Usage Page (Generic Desktop)
+	0x09, 0x02,		// Usage (Mouse)
+	0xA1, 0x01,		// Collection (Application)
+	0x85, RID_MOUSE,	//   Report ID
+	0x09, 0x01,		//   Usage (Pointer)
+	0xA1, 0x00,		//   Collection (Physical)
+	0x05, 0x09,		//     Usage Page (Button)
+	0x19, 0x01, 0x29, 0x05,	//     Usage Min 1, Max 5
+	0x15, 0x00, 0x25, 0x01,	//     Logical 0..1
+	0x95, 0x05, 0x75, 0x01,
+	0x81, 0x02,		//     5 x 1 bit, Input
+	0x95, 0x01, 0x75, 0x03,
+	0x81, 0x03,		//     3 bit pad
+	0x05, 0x01,		//     Usage Page (Generic Desktop)
+	0x09, 0x30, 0x09, 0x31,	//     Usage X, Y
+	0x15, 0x81, 0x25, 0x7F,	//     Logical -127..127
+	0x75, 0x08, 0x95, 0x02,
+	0x81, 0x06,		//     2 x 8 bit, Input Rel
+	0xA1, 0x02,		//     Collection (Logical)
+	0x85, RID_WHEEL_MULT,	//       Report ID
+	0x09, 0x48,		//       Usage (Resolution Multiplier)
+	0x15, 0x00, 0x25, 0x01,	//       Logical 0..1
+	0x35, 0x01, 0x45, LK_WHEEL_HIRES, // Physical 1..120
+	0x75, 0x02, 0x95, 0x01,
+	0xB1, 0x02,		//       2 bit, Feature
+	0x75, 0x06,
+	0xB1, 0x03,		//       6 bit pad
+	0x85, RID_MOUSE,	//       Report ID
+	0x09, 0x38,		//       Usage (Wheel)
+	0x15, 0x81, 0x25, 0x7F,	//       Logical -127..127
+	0x35, 0x00, 0x45, 0x00,	//       Physical 0
+	0x75, 0x08, 0x95, 0x01,
+	0x81, 0x06,		//       8 bit, Input Rel
+	0xC0,			//     End Collection
+	0xC0,			//   End Collection
+	0xC0,			// End Collection
+};
+// clang-format on
+static Adafruit_USBD_HID g_lkKbd, g_lkMouse;
 // set by the host through RID_WHEEL_MULT (usbd task)
 static volatile bool s_wheelHiRes;
 
@@ -903,7 +851,7 @@ static void sendKeyboard(uint8_t mod, const uint8_t keys[6])
 	memcpy(s_sentKeys, keys, 6);
 	uint8_t rep[8] = { mod,	    0,	     keys[0], keys[1],
 			   keys[2], keys[3], keys[4], keys[5] };
-	usbTxHid(&g_lkHid, RID_KBD, rep, sizeof rep);
+	usbTxHid(&g_lkKbd, RID_KBD, rep, sizeof rep);
 }
 
 static void sendMouse(uint8_t btn, int dx, int dy, int wheel)
@@ -914,7 +862,7 @@ static void sendMouse(uint8_t btn, int dx, int dy, int wheel)
 		return;
 	s_sentMBtn = btn;
 	int8_t m[4] = { (int8_t)btn, (int8_t)dx, (int8_t)dy, (int8_t)wheel };
-	usbTxHid(&g_lkHid, RID_MOUSE, m, sizeof m);
+	usbTxHid(&g_lkMouse, RID_MOUSE, m, sizeof m);
 }
 
 static void sendMedia(uint16_t usage)
@@ -924,7 +872,7 @@ static void sendMedia(uint16_t usage)
 	if (usage == s_sentMedia)
 		return;
 	s_sentMedia = usage;
-	usbTxHid(&g_lkHid, RID_MEDIA, &usage, sizeof usage);
+	usbTxHid(&g_lkKbd, RID_MEDIA, &usage, sizeof usage);
 }
 
 static void sendSystem(uint8_t usage)
@@ -934,7 +882,7 @@ static void sendSystem(uint8_t usage)
 	if (usage == s_sentSystem)
 		return;
 	s_sentSystem = usage;
-	usbTxHid(&g_lkHid, RID_SYSTEM, &usage, sizeof usage);
+	usbTxHid(&g_lkKbd, RID_SYSTEM, &usage, sizeof usage);
 }
 
 static void haptic(uint8_t rid, const uint8_t *p, uint8_t n)
@@ -1823,17 +1771,21 @@ void LizardKingController::begin()
 	beginShared();
 	usbIdentity();
 	g_lkXi.begin();
-	g_lkHid.setReportDescriptor(LK_HID_DESC, sizeof LK_HID_DESC);
-	g_lkHid.setReportCallback(lkGetReport, lkSetReport);
-	g_lkHid.setStringDescriptor("LizardKing Keyboard/Mouse");
-	g_lkHid.setPollInterval(1);
-	g_lkHid.begin();
+	g_lkKbd.setReportDescriptor(LK_KBD_DESC, sizeof LK_KBD_DESC);
+	g_lkKbd.setStringDescriptor("LizardKing Keyboard");
+	g_lkKbd.setPollInterval(1);
+	g_lkKbd.begin();
 	// standard CDC: the Guide's link and the serial console
 	Serial.setStringDescriptor("LizardKing Serial");
 	TinyUSBDevice.addInterface(Serial);
-	// last, so the CDC function keeps its interface number (and Windows
+	// after the CDC, so the CDC keeps its interface number (and Windows
 	// its COM port) whether or not the drive is built in
 	guideDriveBegin();
+	g_lkMouse.setReportDescriptor(LK_MOUSE_DESC, sizeof LK_MOUSE_DESC);
+	g_lkMouse.setReportCallback(lkGetReport, lkSetReport);
+	g_lkMouse.setStringDescriptor("LizardKing Mouse");
+	g_lkMouse.setPollInterval(1);
+	g_lkMouse.begin();
 }
 
 void LizardKingController::onReport45(int slot, const uint8_t *rep, bool fresh,
