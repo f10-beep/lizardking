@@ -4,6 +4,8 @@
 
 **Lizard mode, grown into a complete gamepad, mouse and keyboard.**
 
+https://github.com/user-attachments/assets/b587b2e6-7634-4021-9aff-20fcdef8c6bc
+
 Without Steam, a Steam Controller falls back to lizard mode: a basic mouse
 and a few keys, just enough to get you to Steam. LizardKing is firmware for
 a small USB puck that replaces Valve's and makes lizard mode the whole
