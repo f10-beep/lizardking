@@ -81,6 +81,9 @@ nice!nano-compatible clone sold on Amazon by Teyleten Robot (its bootloader
 reports itself as a nice!nano). Other boards that [OpenPuck](https://github.com/safijari/openpuck)
 supports should work but are untested here.
 
+Works on Windows and Linux (in daily use on Ubuntu). The Guide is a Windows
+app.
+
 ## Install
 
 1. Download `LizardKing.uf2` from the latest release.
