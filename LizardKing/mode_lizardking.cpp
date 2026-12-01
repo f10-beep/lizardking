@@ -120,6 +120,10 @@ static float LK_SCROLL_CAP = 0.12f;
 // Once a scroll is under way the thumb may drift inward without stopping it;
 // only this close to the center, where the angle is noise, does it pause.
 static float LK_SCROLL_R_HOLD = 0.1f;
+// While scrolling, the wheel trails the thumb within SCROLL_PLAY radians
+// either way, like backlash: turning on, fast or slow, moves it 1:1, while a
+// wobble inside the window doesn't move it.
+static float LK_SCROLL_PLAY = 0.07f;
 static float LK_SCROLL_GRIP = 0.96f;
 static float LK_SCROLL_DECAY = 0.999f;
 static float LK_SCROLL_GRIP_V = 0.03f;
@@ -1287,11 +1291,14 @@ static float circularScroll(bool touch, int16_t x, int16_t y)
 		return 0;
 	}
 	float d = wrapAngle(a - s_scroll.anchor);
+	float dz = LK_SCROLL_PLAY;
 	if (s_scroll.engaged) {
 		if (r < LK_SCROLL_R_HOLD) {
 			s_scroll.anchor = a;
 			return 0;
 		}
+		if (fabsf(d) <= dz)
+			return 0;
 	} else {
 		// The dead zone only decides whether a scroll starts, so a
 		// click near the center never turns into one. Until then the
@@ -1301,19 +1308,17 @@ static float circularScroll(bool touch, int16_t x, int16_t y)
 		float t = (r - LK_SCROLL_R_IN) /
 			  (LK_SCROLL_R_OUT - LK_SCROLL_R_IN);
 		t = t < 0 ? 0 : t > 1 ? 1 : t;
-		float dz = (float)M_PI * (1.0f - t) * (1.0f - t);
-		if (d > dz) {
-			d -= dz;
-		} else if (d < -dz) {
-			d += dz;
-		} else {
+		dz = (float)M_PI * (1.0f - t) * (1.0f - t);
+		if (fabsf(d) <= dz) {
 			s_scroll.anchor = a;
 			return 0;
 		}
 		s_scroll.engaged = true;
 	}
-	// the anchor stays within one turn, so the next difference wraps right
-	s_scroll.anchor = wrapAngle(s_scroll.anchor + d);
+	// The wheel (the anchor) trails the thumb at the edge of the play, so
+	// it stays within one turn and the next difference wraps right.
+	s_scroll.anchor = wrapAngle(a - copysignf(LK_SCROLL_PLAY, d));
+	d -= copysignf(dz, d);
 	// counter-clockwise (angle up) scrolls up, like turning a wheel away
 	return d * LK_SCROLL_REV / (2.0f * (float)M_PI);
 }
@@ -1945,7 +1950,7 @@ static const struct {
 	TUNE_F(LK_GYRO_FAST_DPS),   TUNE_F(LK_GYRO_SMOOTH_DPS),
 	TUNE_F(LK_GYRO_YAW_RELAX),  TUNE_F(LK_GYRO_STILL),
 	TUNE_F(LK_GYRO_BIAS_RATE),  TUNE_F(LK_GYRO_YAW_SIGN),
-	TUNE_F(LK_GYRO_PITCH_SIGN),
+	TUNE_F(LK_GYRO_PITCH_SIGN), TUNE_F(LK_SCROLL_PLAY),
 };
 
 static bool devOverrides()

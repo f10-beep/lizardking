@@ -477,8 +477,10 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   wheel follows the thumb, so a scroll begins where the thumb reaches the
   outer ring rather than replaying the way out from the center. Once
   started, the scroll follows the thumb anywhere, inward too, until it
-  lifts; only the innermost 10%, where the angle is noise, pauses it. A
-  texture tick (−24 dB) every ⅔ notch (36 per turn).
+  lifts; only the innermost 10%, where the angle is noise, pauses it.
+  While scrolling, the wheel trails the thumb within 0.07 rad (4°, about
+  ¼ notch) of play either way, like backlash: turning on, fast or slow,
+  moves it 1:1, while a wobble inside the window doesn't register. A texture tick (−24 dB) every ⅔ notch (36 per turn).
 - **Wheel reports at most every 16 ms:** fast scrolling goes out as fewer,
   larger steps rather than a report every 4 ms, which some apps stutter
   on. A step too big for one report, or what is left when the wheel
