@@ -97,8 +97,9 @@ app.
 
 Lost or replaced a controller? Install again: every install starts unpaired.
 
-Games that should see the Xbox pad directly need Steam Input off for that
-game (Properties → Controller → Disable Steam Input).
+Steam Input is optional. Leave it on to remap the gamepad per game (stick
+curves, bindings), or turn it off for a game that should read the Xbox pad
+directly (Properties → Controller → Disable Steam Input).
 
 ## Build
 

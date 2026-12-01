@@ -55,8 +55,10 @@ One composite device, USB ID `1209:4C5A` (allocated by pid.codes):
   can't reach it.
 - **Lost the controller? Reinstall.** Recovery is the install path; there
   is no other mode switch.
-- Steam Input must be off for games that should see the Xbox pad directly
-  (per game: Properties → Controller → Disable Steam Input).
+- Steam Input is optional: on, it remaps the gamepad per game; off (per
+  game: Properties → Controller → Disable Steam Input), the game reads the
+  Xbox pad directly. The pads, gyro and keyboard are LizardKing's either
+  way, out of Steam Input's reach.
 
 ## The Guide button
 
