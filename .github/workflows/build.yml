@@ -20,10 +20,9 @@ jobs:
     env:
       ADAFRUIT_INDEX: https://adafruit.github.io/arduino-board-index/package_adafruit_index.json
     steps:
+      # a tag build checks out the tag, which gen_version.sh reads; adding
+      # fetch-tags makes checkout fetch it twice and fail
       - uses: actions/checkout@v4
-        with:
-          # the version tag, for gen_version.sh
-          fetch-tags: true
       - uses: arduino/setup-arduino-cli@v2
       - name: Adafruit nRF52 core
         run: |
