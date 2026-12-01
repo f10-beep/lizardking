@@ -103,12 +103,16 @@ static float LK_SCROLL_R_IN = 0.2f;
 static float LK_SCROLL_R_OUT = 0.65f;
 // Scroll momentum, like a free-spinning wheel, and built like the
 // trackball's: while the thumb turns the wheel its speed is kept up to date
-// (see wheelSpeed), and lifting the thumb at more than SCROLL_FLING notches
-// per report lets the wheel keep turning, slowing by SCROLL_DECAY per report
-// until under SCROLL_STOP. A thumb back on the left pad catches it; slow
-// scrolling stops dead. A single reading more than SCROLL_OUTLIER times the
-// current speed (a junk position at the pad's edge) is capped.
+// (see wheelSpeed), and lifting the thumb lets the wheel keep turning at
+// that speed. Its friction falls smoothly with speed, with no threshold: the
+// speed is kept ×SCROLL_GRIP per report when slow and ×SCROLL_DECAY when fast,
+// half way at SCROLL_GRIP_V, less a constant SCROLL_DRAG that ends it. A slow
+// lift stops almost at once; a fast one coasts, and as it slows the grip
+// takes hold and it settles. A thumb back on the left pad catches it. A single reading more than SCROLL_OUTLIER times the current speed, plus
+// SCROLL_CAP notches per report (a junk position at the pad's edge), is
+// capped.
 static float LK_SCROLL_OUTLIER = 3.0f;
+static float LK_SCROLL_CAP = 0.12f;
 // Wheel reports at most every WHEEL_GAP_MS: fast scrolling goes out as fewer,
 // larger steps instead of a report every 4 ms, which some apps stutter on.
 // Slow scrolling looks the same (it never needs more often than this).
@@ -116,9 +120,10 @@ static float LK_SCROLL_OUTLIER = 3.0f;
 // Once a scroll is under way the thumb may drift inward without stopping it;
 // only this close to the center, where the angle is noise, does it pause.
 static float LK_SCROLL_R_HOLD = 0.1f;
-static float LK_SCROLL_FLING = 0.12f;
-static float LK_SCROLL_DECAY = 0.996f;
-static float LK_SCROLL_STOP = 0.008f;
+static float LK_SCROLL_GRIP = 0.96f;
+static float LK_SCROLL_DECAY = 0.999f;
+static float LK_SCROLL_GRIP_V = 0.03f;
+static float LK_SCROLL_DRAG = 0.0001f;
 // a scroll texture tick every SCROLL_TICK notches, turning or coasting, fine
 // to match the high-resolution wheel
 static float LK_SCROLL_TICK = (2.0f / 3.0f);
@@ -411,7 +416,7 @@ static struct {
 	uint32_t sampleUs; // when the pad last gave a new position
 	int16_t prevP; // pad pressure on the previous report
 	float liftR; // the thumb rolling off: as the ball's lift dead zone
-	float glide; // momentum after a fast lift, notches per report
+	float glide; // momentum after a lift, notches per report
 	uint32_t sentMs; // when the last wheel report went out
 	bool wasActive; // scrolling on the previous report
 } s_scroll;
@@ -1336,8 +1341,8 @@ static void wheelSpeed(float n, int16_t p)
 		s_scroll.sampleUs = now;
 		float reports = dt / LK_REPORT_US;
 		v = n / (reports > 1 ? reports : 1);
-		float cap = fabsf(s_scroll.vel) * LK_SCROLL_OUTLIER +
-			    LK_SCROLL_FLING;
+		float cap =
+			fabsf(s_scroll.vel) * LK_SCROLL_OUTLIER + LK_SCROLL_CAP;
 		v = v > cap ? cap : v < -cap ? -cap : v;
 	} else if (dt > LK_STILL_US) {
 		v = 0;
@@ -1362,13 +1367,16 @@ static int wheelStep(bool active, bool lTouch, int16_t x, int16_t y, int16_t p,
 		wheelSpeed(n, p);
 		s_scroll.glide = 0;
 	} else {
-		bool fling = fabsf(s_scroll.vel) >= LK_SCROLL_FLING;
-		if (s_scroll.wasActive && fling)
+		if (s_scroll.wasActive)
 			s_scroll.glide = s_scroll.vel;
-		if (lTouch || fabsf(s_scroll.glide) < LK_SCROLL_STOP)
+		if (lTouch)
 			s_scroll.glide = 0;
 		n = s_scroll.glide;
-		s_scroll.glide *= LK_SCROLL_DECAY;
+		float q = n / LK_SCROLL_GRIP_V;
+		float k = LK_SCROLL_DECAY -
+			  (LK_SCROLL_DECAY - LK_SCROLL_GRIP) / (1 + q * q);
+		float sp = fabsf(n) * k - LK_SCROLL_DRAG;
+		s_scroll.glide = sp > 0 ? copysignf(sp, n) : 0;
 	}
 	if (g_lkScrollTrace && (active || s_scroll.wasActive || n != 0) &&
 	    Serial.availableForWrite() > 48)
@@ -1929,8 +1937,9 @@ static const struct {
 	TUNE_F(LK_LIFT_HOLD_PX),    TUNE_F(LK_SCROLL_REV),
 	TUNE_F(LK_SCROLL_R_IN),	    TUNE_F(LK_SCROLL_R_OUT),
 	TUNE_F(LK_SCROLL_OUTLIER),  TUNE_F(LK_SCROLL_R_HOLD),
-	TUNE_F(LK_SCROLL_FLING),    TUNE_F(LK_SCROLL_DECAY),
-	TUNE_F(LK_SCROLL_STOP),	    TUNE_F(LK_SCROLL_TICK),
+	TUNE_F(LK_SCROLL_CAP),	    TUNE_F(LK_SCROLL_DECAY),
+	TUNE_F(LK_SCROLL_DRAG),	    TUNE_F(LK_SCROLL_GRIP),
+	TUNE_F(LK_SCROLL_GRIP_V),   TUNE_F(LK_SCROLL_TICK),
 	TUNE_F(LK_TICK_PX),	    TUNE_F(LK_GYRO_SENS_SLOW),
 	TUNE_F(LK_GYRO_SENS_FAST),  TUNE_F(LK_GYRO_SLOW_DPS),
 	TUNE_F(LK_GYRO_FAST_DPS),   TUNE_F(LK_GYRO_SMOOTH_DPS),

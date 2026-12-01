@@ -29,7 +29,6 @@ Launch feature (in the first release): gyro aiming.
   gyro players among them, before release (`make tune` sets them live).
 - **Lift-off protection.** Lightening the fast-swipe smoothing (follow 30%)
   gave stronger flicks but slightly weaker lift-off protection; retune.
-- **Scroll momentum.** Tune the fling threshold and the coast by feel.
 - **Clicks.** Keep lowering the click threshold until it misfires.
 - **Keyboard.** Try the rim layout by feel and settle it: the pages, the
   letters the search placed, where the punctuation goes (unscored), the

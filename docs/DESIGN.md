@@ -488,9 +488,15 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   real time since the previous one (repeated positions aren't stops; 16 ms
   without one is) and smoothed (×0.35 per sample, less while the pressure
   falls as the thumb rolls off). A single reading over 3× the current
-  speed is capped. Lifting at more than 0.12 notches per report lets the
-  wheel coast, slowing ×0.996 per report until under 0.008; a thumb back
-  on the left pad catches it, and slow scrolling stops dead.
+  speed is capped. Lifting lets the wheel coast at that speed, with a
+  friction that falls smoothly with speed, no threshold: ×0.96 per report
+  when slow, ×0.999 when fast, half way at 0.03 notches per report, less a
+  constant 0.0001 that ends it. A slow lift barely carries on (0.8 notch
+  from 0.03, 8 from 0.1); a flick coasts (40 notches from 0.2, 90 from
+  0.3, 225 over about 4 s from 0.5) and eases to a stop as the grip takes
+  hold. A steeper curve made the hand-over from glide to grip feel abrupt;
+  less friction than this (a medium lift coasting 16 notches) felt too
+  loose. A thumb back on the left pad catches it.
 - **Smooth scrolling:** the mouse exposes the HID Resolution Multiplier
   (1..120), so Windows reads the wheel in 1/120 notches. The mouse has a
   HID interface of its own: while it shared one with the keyboard's
