@@ -176,7 +176,7 @@ namespace LizardKing
 			Native.GetRawInputDeviceInfo(dev, RidiDeviceName, null, ref n);
 			var sb = new StringBuilder((int)n + 1);
 			Native.GetRawInputDeviceInfo(dev, RidiDeviceName, sb, ref n);
-			p = sb.ToString().IndexOf("VID_1209&PID_0001",
+			p = sb.ToString().IndexOf(PuckLink.UsbId,
 						  StringComparison.OrdinalIgnoreCase) >= 0;
 			puck[dev] = p;
 			return p;
@@ -580,6 +580,10 @@ namespace LizardKing
 	class PuckLink
 	{
 		const uint GenericRW = 0xC0000000, OpenExisting = 3, SetDtr = 5;
+
+		// pid.codes 1209:4C5A, allocated to LizardKing
+		public const string UsbId = "VID_1209&PID_4C5A";
+
 		readonly App app;
 		// set by the window thread, sent by the serial thread between
 		// reads: a hung window stops asking, and the puck gives the
@@ -655,10 +659,9 @@ namespace LizardKing
 			t.Start();
 		}
 
-		// pid.codes test ID 1209:0001; the CDC function's port name is in
-		// its "Device Parameters" key. Windows can go on listing a port
-		// after its puck is unplugged, so every candidate is tried, not
-		// just the first.
+		// The CDC function's port name is in its "Device Parameters" key.
+		// Windows can go on listing a port after its puck is unplugged, so
+		// every candidate is tried, not just the first.
 		static List<string> FindPorts()
 		{
 			var found = new List<string>();
@@ -671,7 +674,7 @@ namespace LizardKing
 					return found;
 				foreach (string dev in usb.GetSubKeyNames()) {
 					if (!dev.StartsWith(
-						    "VID_1209&PID_0001",
+						    UsbId,
 						    StringComparison.OrdinalIgnoreCase))
 						continue;
 					using (var dk = usb.OpenSubKey(dev)) {

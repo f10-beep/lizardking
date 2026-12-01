@@ -1762,9 +1762,9 @@ static void lkProcess(const PuckInput &in)
 
 void LizardKingController::usbIdentity()
 {
-	// pid.codes test PID: fine for private use; a published build needs
-	// its own allocation (https://pid.codes)
-	USBDevice.setID(0x1209, 0x0001);
+	// pid.codes 1209:4C5A, allocated to LizardKing; the Guide and
+	// tools/puck-port.ps1 find the puck by it
+	USBDevice.setID(0x1209, 0x4C5A);
 	USBDevice.setVersion(0x0200);
 	USBDevice.setDeviceVersion(0x0100);
 	USBDevice.setManufacturerDescriptor("LizardKing");

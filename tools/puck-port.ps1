@@ -4,7 +4,7 @@
 function Find-PuckCom {
 	# interface 2 is the CDC console (docs/DESIGN.md, USB)
 	$dev = Get-CimInstance Win32_PnPEntity |
-		Where-Object { $_.PNPDeviceID -like 'USB\VID_1209&PID_0001&MI_02*' }
+		Where-Object { $_.PNPDeviceID -like 'USB\VID_1209&PID_4C5A&MI_02*' }
 	if ($dev -and $dev.Name -match '\((COM\d+)\)') {
 		return $Matches[1]
 	}

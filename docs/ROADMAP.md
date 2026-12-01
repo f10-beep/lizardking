@@ -14,8 +14,6 @@ pass.
 - **Pairing without Steam.** Steam writes the bond to both the puck and
   the wired controller. Capturing what it sends the controller would let
   the Guide pair by itself and Steam mode go away entirely.
-- **USB ID.** Get a pid.codes ID before publishing; `1209:0001` is the
-  test ID.
 - **First CI run.** The build workflow has only been checked locally (a
   fresh-clone build); watch its first run on GitHub.
 

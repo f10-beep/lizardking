@@ -12,7 +12,7 @@ Every decision here is made for the user, never handed to them as a setting
 
 ## USB
 
-One composite device, pid.codes test ID `1209:0001`:
+One composite device, USB ID `1209:4C5A` (allocated by pid.codes):
 
 | Interface | What | Why |
 |-----------|------|-----|
@@ -27,7 +27,6 @@ One composite device, pid.codes test ID `1209:0001`:
   advertises with MS OS 1.0 descriptors (string `0xEE` + extended compat ID).
 - There is no WebUSB interface: it would raise `bcdUSB` to 2.1, and Windows
   would then read MS OS 2.0 instead of the 1.0 descriptor above.
-- A published build needs its own USB ID from pid.codes.
 
 ## Installing, pairing and boot
 
@@ -334,7 +333,7 @@ How it works:
   8 ms). The button labels themselves are
   written into the Guide, which repaints at most about 60 times a
   second.
-- It finds the puck by its USB ID (`1209:0001`) in the registry and talks
+- It finds the puck by its USB ID (`1209:4C5A`) in the registry and talks
   to the port with plain Win32 calls; .NET's `SerialPort` can crash the
   process from its own thread when the device is unplugged.
 - Serial lines are handled the moment they arrive, and only the newest
