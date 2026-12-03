@@ -23,10 +23,13 @@ Launch feature (in the first release): gyro aiming.
 
 - **Gyro aiming** (launch): built, with the right pad (docs/DESIGN.md,
   Gyro aiming). Felt right in Jumpspace once used to it; try another gyro
-  shooter, then tune the curve and smoothing with a wider group, existing
+  shooter, then tune the sensitivity with a wider group, existing
   gyro players among them, before release (`make tune` sets them live).
-- **Lift-off protection.** Lightening the fast-swipe smoothing (follow 30%)
-  gave stronger flicks but slightly weaker lift-off protection; retune.
+- **Lift-off.** A thumb rolling off the right pad still moves the cursor a
+  little, even when settled on a target (docs/DESIGN.md, Cursor and scroll).
+- **Pointer momentum.** A flick stops when the thumb lifts. Design it with
+  the lift-off, from the scroll wheel's coast: speed per new pad position,
+  and friction that falls smoothly with speed.
 - **Clicks.** Keep lowering the click threshold until it misfires.
 - **Keyboard.** Try the rim layout by feel and settle it: the pages, the
   letters the search placed, where the punctuation goes (unscored), the

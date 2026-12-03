@@ -16,10 +16,9 @@ product: a full gamepad, mouse and keyboard, with or without Steam.
   prompts and before Steam starts. With Steam running, the Steam button
   still opens the overlay, and Steam Input can still rebind the gamepad.
 - **Gamepad, mouse and keyboard at once.** The sticks and buttons are an
-  Xbox pad while the trackpads are a tuned trackball mouse: light clicks,
-  glide, momentum scroll, haptics. Rest both thumbs on the pads and they
-  type every key a keyboard has. On a table, it's a full trackpad
-  mouse.
+  Xbox pad while the trackpads are a tuned mouse: light clicks, precise
+  aim, momentum scroll, haptics. Rest both thumbs on the pads and they type
+  every key a keyboard has. On a table, it's a full trackpad mouse.
 - **Gyro aiming in any game.** With a thumb on the right pad the gyro
   moves the mouse too, so every game that aims with a mouse gets gyro aim,
   no config needed.

@@ -2,7 +2,7 @@
 # -Keymap the key map as LizardKing/mode_lizardking.cpp has it now, then
 # restarts the Guide if one was running. Changes last until the puck
 # reboots; the Guide's title says "dev overrides" meanwhile. `make keymap`
-# and `make tune SET="LK_GYRO_SENS_SLOW 10"` call it.
+# and `make tune SET="LK_GYRO_SENS 10"` call it.
 param(
 	[string[]]$Lines = @(),
 	[switch]$Keymap,

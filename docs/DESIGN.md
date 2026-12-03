@@ -164,31 +164,36 @@ can be held with the left hand while a thumb lifts to drive the cursor.
 ## Gyro aiming
 
 - **Gyro is part of the right pad:** while the thumb is on it, outside the
-  keyboard, the trackball and the gyro both move the pointer, as on the
-  original Steam Controller. The pad covers big moves, the gyro fine aim;
-  lifting the thumb pauses both, so the aim ratchets. A game that wants
-  WASD gets it from Steam Input on the gamepad's left stick, and still
-  takes our mouse.
-- No switch: the thumb on the pad is the switch. Gyro's dead zones keep
-  the pointer still while the controller is merely held.
+  keyboard, the pad and the gyro both move the pointer, as on the original
+  Steam Controller. Their motion is added together before the pointer's
+  precision (Cursor and scroll), so it steadies thumb and hand as one. The
+  pad covers big moves, the gyro fine aim; lifting the thumb pauses both, so
+  the aim ratchets. A game that wants WASD gets it from Steam Input on the
+  gamepad's left stick, and still takes our mouse.
+- No switch: the thumb on the pad is the switch.
 - Not tied to the right stick's touch, as many gyro setups are: that suits
   games where the stick and the gyro aim the same thing, and the right pad
   is a better aim than a stick.
-- Turning is measured about gravity ("player space", as in JoyShockMapper),
-  so it feels the same however the controller is tilted in the hands;
-  pitch is the controller's own tilt.
-- Sensitivity rises with speed: 8 cursor counts per degree up to 15°/s,
-  for careful aim, easing to 20 at 75°/s and above, so a fast swing still
-  turns far. Below 5°/s the input blends into the average of the last 8
-  reports (32 ms), fading out as speed rises: hand tremor is steadied, and
-  deliberate movement isn't lagged.
-- Gyro shares the trackball's pressure and lift dead zones (the same radius
-  at the same moment), because pressing, clicking and rolling off the pad
-  tilt the controller too. It takes none of the trackball's smoothing or
-  momentum: lifting the thumb stops it dead, which is the ratchet.
-- The controller's gyro reads 16.4 counts per degree per second and drifts
-  a few counts: whenever it isn't aiming and sits still, the bias follows
-  it, so the cursor doesn't creep.
+- The input is raw: the controller's own tilt (up and down) and its turn
+  about its face (left and right), at 20 counts per degree, which fine
+  motion brings down to 5. No smoothing, dead zones, speed curve or gravity
+  correction: smoothing and dead zones in front of the pointer's precision
+  gave odd effects as the two interacted.
+- The controller's gyro reads 16.4 counts per degree per second. At rest a
+  gyro can read a small constant turn, which would creep the cursor while
+  the thumb is on the pad; it differs between controllers and with
+  temperature. With the thumb off, a second in which no axis varies by more
+  than 4°/s is rest, and its average is subtracted from then on, kept per
+  controller until the puck restarts. The limit leaves room for noisier
+  sensors and steadier hands than the sample it was checked on (one
+  controller, one person): about 1°/s on a table, 9°/s or more in the hands.
+- Rest is judged by how steady the gyro reads, not by how near zero: that
+  learns a large error as well as a small one. Judging by nearness to zero
+  took slow turns in the hands for the error, and the cursor then crept on
+  the next touch.
+- The pointer's precision adds an offset of its own: swinging out and back
+  to the same heading can end about 20 counts (1°) off in simulation. It
+  levels off there however long the swinging goes on.
 - The puck asks the controller for raw IMU samples on every connect in
   LizardKing (Steam can leave them switched off, and the setting persists
   in the controller).
@@ -261,14 +266,16 @@ switches, both on the Guide button:
   shows what the PC gets, not the raw input: in the gamepad panel each pad
   is a surface that moves exactly as far as the mouse it makes (dots
   rolling with the pointer on the right, ribs turning with the wheel on the
-  left), and the thumb is only a faint ring. So the trackball's glide, its
-  pressure and lift dead zones, and the gyro all show as the one motion
-  they are. Fast motion would strobe (a cell's step in one frame reads as
-  no step), so each mark is blurred by its step since the last frame, as a
-  camera's shutter would, and an inner zone at 1:1 is ringed by a band
-  zoomed out 4x, which still reads when the inner one is a blur. A surface
-  is lit while its thumb is on the pad, not while it moves: the output
-  comes in bursts too quick to light by. A held button stays lit in the panel of the layer
+  left), and the thumb is only a faint ring. So the thumb and the gyro show
+  as the one motion they are. Fast motion would strobe (a cell's step in one
+  frame reads as no step), so each mark is blurred by its step since the
+  last frame, as a camera's shutter would, and an inner zone at 1:1 is
+  ringed by a band zoomed out 4x, which still reads when the inner one is a
+  blur. The pointer's inner zone is two thirds of the pad while it moves
+  fine and shrinks to one third as it nears 1:1, so its size shows the
+  precision. A surface is lit while its thumb is on the pad, not while it
+  moves: the output comes in bursts too quick to light by. A held button
+  stays lit in the panel of the layer
   it was pressed in, as it keeps acting there, even after the thumbs move
   on. Triggers fill as they are pulled in the controller panel; in the
   desktop panels they are keys (Space, Backspace) and fill on or off at the
@@ -328,11 +335,11 @@ How it works:
   on a Guide on/off press; `KT connected battery charge signal keymap low dev
   serial` about
   once a second and at once when a switch changes; `KB
-  buttons lt rt lx ly rx ry lpx lpy rpx rpy own0 own1 mx my mw` for the
-  live drawing (buttons in hex, triggers 0..31, sticks and pads -32..32,
-  the held buttons each layer owns in hex, the mouse output's travel
-  wrapping at 16 bits, sent on a change at most every
-  8 ms). The button labels themselves are
+  buttons lt rt lx ly rx ry lpx lpy rpx rpy own0 own1 mx my mw straight`
+  for the live drawing (buttons in hex, triggers 0..31, sticks and pads
+  -32..32, the held buttons each layer owns in hex, the mouse output's travel
+  wrapping at 16 bits, the pointer's motion from 0 fine to 31 1:1, sent on a
+  change at most every 8 ms). The button labels themselves are
   written into the Guide, which repaints at most about 60 times a
   second.
 - It finds the puck by its USB ID (`1209:4C5A`) in the registry and talks
@@ -426,51 +433,34 @@ around any of Windows' safeguards:
 
 The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
 
-## Cursor: a virtual trackball
+## Cursor and scroll
 
-- **Speed:** a swipe across the whole pad moves the pointer 630 counts,
-  the speed of Steam Input's desktop default (measured with
-  `tools/mousecount`), and a released flick glides about as far as Steam's.
-  Steam has no acceleration, so neither do we: the pointer's travel is the
-  thumb's, at any speed. The controller's own mouse, with Steam closed, is
+- **Speed:** a straight swipe across the whole pad moves the pointer about
+  630 counts, the speed of Steam Input's desktop default (measured with
+  `tools/mousecount`). The controller's own mouse, with Steam closed, is
   slower (510).
-- **While touching,** the cursor chases the thumb's absolute (1:1)
-  position, closing a fraction of the gap each report:
-  - all of it (exactly 1:1) at thumb speeds below about 250 px/s;
-  - easing to 30% per report above about 2,000 px/s.
+- **Straightness sets the precision.** While the thumb moves straight the
+  cursor is 1:1 with it; while it gets nowhere, turning back on itself, the
+  cursor moves at a quarter of that. Correcting an aim is turning back, so
+  precision arrives by itself, at any thumb speed and with nothing to learn.
+  Jitter is steadied the same way. Each touch starts fine.
+- **It stays absolute.** What fine motion holds back is kept as a gap, and
+  straight motion pays it out, so over a touch the cursor returns to where
+  1:1 would have it. A gap left when the thumb lifts is dropped.
+- **The math,** per movement d of the thumb and gyro together, in counts,
+  with X an eighth of the pad's width (79 counts):
+  - straightness: s = (how far the input got over its last X of travel ÷ X)²,
+    from 0 to 1. Squared because jitter never quite averages to 0. The path
+    starts each touch as a single point;
+  - the cursor moves by d·(¼ + ¾s), plus a share 1 − e^(−s·|d|/X) of the
+    gap;
+  - the gap grows by d less what the cursor moved.
 
-  Fast swipes are smoothed, but once the thumb slows the cursor lands where
-  1:1 would put it, so it never drifts.
-- **Thumb speed** (what sets the smoothing) is measured per *new* pad
-  position. The pad refreshes the position only every 2nd–3rd report and
-  repeats it in between, so speed = travel since the last new position ÷
-  the real time since then. Repeats are skipped; no new position for 16 ms
-  means the thumb is still. Taken per report, the repeats read as stops.
-- **On lift,** the ball takes the cursor's smoothed velocity and glides with
-  light friction (×0.9835 per report, minus 0.006 px). The remaining gap is
-  dropped.
-- **Touching a moving ball stops it.** Smoothing then starts from the ball's
-  speed, so a tap's jitter cannot fling it.
-- **Lift dead zone:** a thumb rolling off drops pressure fast. Each count
-  per report of drop opens 0.1 px of dead zone (up to 40 px), which
-  shrinks by 20% per report, so a thumb pressing back down is followed 1:1
-  again. While it is open the launch velocity updates more slowly (half as
-  fast at 2 px), so a settled lift launches nothing.
-- **Flick tuning, reverted to this baseline on 2026-11-20 to re-test one at
-  a time:** paying out the lagged gap after lift (felt good), launching
-  from the thumb's velocity, a velocity dead zone instead of the launch freeze, pressure-weighted
-  launch, and launching at the 40 ms peak (strong flicks, but broke
-  lift-off protection). Earlier dead ends: rewinding the last reports
-  (hard step, could miss), smoothing on falling pressure (loosened 1:1),
-  speed-dependent glide friction (not worth the complexity).
-- **Entering the keyboard layer** brakes the ball like a resting finger
-  (×0.88 per report) instead of stopping it dead.
-- **Pressure dead zone:** the cursor ignores thumb travel within a radius
-  set by pressure: 10 px at zero pressure (a feather touch, about to lift),
-  shrinking to 0 by 400, then growing back to 10 px at 2,200 (below the
-  click). It stays at 10 px for the whole click, so presses, releases and
-  light lift-offs land exactly where aimed. Past the radius the cursor is
-  pulled along at its edge, so drags work.
+  Everything goes by distance, not time, so the cursor never moves by itself.
+  X only has to be well under half the pad, an ordinary swipe; 1/16 to 1/4
+  of the width felt alike.
+- **No momentum yet:** the cursor stops when the thumb lifts, and nothing
+  guards the lift itself (docs/ROADMAP.md).
 - **Circular scroll (left pad):** one turn = 24 notches, clockwise scrolls
   down. Starting a scroll takes turning past a dead zone: a half turn at
   20% of the pad radius, shrinking to 0 at 65%, so a click near the center
@@ -486,8 +476,7 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   larger steps rather than a report every 4 ms, which some apps stutter
   on. A step too big for one report, or what is left when the wheel
   stops, goes out at once.
-- **Scroll momentum** is built like the trackball's: while the thumb
-  turns the wheel, its speed is measured per new pad position over the
+- **Scroll momentum:** while the thumb turns the wheel, its speed is measured per new pad position over the
   real time since the previous one (repeated positions aren't stops; 16 ms
   without one is) and smoothed (×0.35 per sample, less while the pressure
   falls as the thumb rolls off). A single reading over 3× the current
@@ -512,13 +501,23 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
 What did not work, so it isn't tried again:
 
 - Velocity damping by pressure: it killed swipe momentum.
-- Slowing the follow rate by pressure: the cursor crept while clicks were
-  held, and precision did not improve.
-- Pressure-based grip on the ball: about 1 in 6 light swipes read zero
-  pressure.
-- Lift-off freezes, touch-down settling, precision (acceleration) scaling
-  and rules for carrying momentum over: each misread intent or fought the
+- Slowing the cursor by pressure: it crept while clicks were held, and
+  precision did not improve.
+- A dead zone sized by pressure: it paid out stored travel as it shrank, so
+  the cursor moved by itself and looked glitchy.
+- Pressure-based grip on a gliding cursor: about 1 in 6 light swipes read
+  zero pressure.
+- Lift-off freezes, touch-down settling, rewinding the last reports, and
+  rules for carrying momentum over: each misread intent or fought the
   others.
+- Precision by thumb speed: without a gap circles drifted, and with one a
+  slow return ran out of pad and the pay-out dragged the cursor sideways.
+- A direction average that fades with distance instead of the path's last X:
+  shorter, but each stroke of a jitter counts as straight, so the cursor
+  drifts as the gap is paid out.
+- A fixed map with a slow center and fast edges: off-center moves bend.
+- Moving the cursor to the thumb's averaged position: it carries on forward
+  for a moment after the thumb reverses.
 
 ## Clicks
 
@@ -556,7 +555,7 @@ What did not work, so it isn't tried again:
 | `~t side gain_db freq dur lfo depth` | 0x83 HAPTIC_LFO_TONE |
 | `~s side script gain_db` | 0x85 HAPTIC_SCRIPT |
 | `~k setting value` | SET_SETTINGS_VALUES |
-| `~r` | toggles a one-line-per-report trace of the trackball |
+| `~r` | toggles a one-line-per-report trace of the pointer: `R ms touch pressure x y dx dy`, the pad's raw position and the pointer's movement |
 | `~y` | toggles a trace of the IMU: `Y us gx gy gz ax ay az` per fresh report, raw |
 | `~w` | toggles a trace of the scroll wheel: `W` per report, and `WS units hires=0/1` per wheel report sent (1/120 notches while the host enabled the multiplier) |
 | `~m` | dumps the keyboard key table (`KM` lines) |

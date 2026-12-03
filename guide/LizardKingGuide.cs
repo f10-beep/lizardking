@@ -78,12 +78,14 @@ namespace LizardKing
 	// triggers 0..31, sticks and pad positions -32..32 (y up); Own0..2 the
 	// held buttons each layer owns, by where they were pressed; MX, MY the
 	// pointer's travel in counts (y up), MW the wheel's in sixteenths of a
-	// notch, both wrapping at 16 bits. Ball and Wheel are the pads' surfaces
-	// as drawn (see MouseMotion).
+	// notch, both wrapping at 16 bits; Straight the pointer's motion, 0
+	// (fine, or no thumb) to 31 (1:1). Ball and Wheel are the pads'
+	// surfaces as drawn (see MouseMotion).
 	struct InputState
 	{
 		public uint Buttons, Own0, Own1;
-		public int LT, RT, LX, LY, RX, RY, LPX, LPY, RPX, RPY, MX, MY, MW;
+		public int LT, RT, LX, LY, RX, RY, LPX, LPY, RPX, RPY;
+		public int MX, MY, MW, Straight;
 		public MouseMotion.Surface Ball, Wheel;
 
 		public uint Own(int layer)
@@ -810,10 +812,11 @@ namespace LizardKing
 				inp.Own1 = Convert.ToUInt32(f[13], 16);
 				// a firmware of another build may send other mouse
 				// fields: the buttons and sticks still light
-				if (f.Length == 17) {
+				if (f.Length == 18) {
 					inp.MX = int.Parse(f[14]);
 					inp.MY = int.Parse(f[15]);
 					inp.MW = int.Parse(f[16]);
+					inp.Straight = int.Parse(f[17]);
 				}
 				Hand(inp, null);
 			} else if (f[0] == "KT" && f.Length == 9) {
@@ -873,6 +876,7 @@ namespace LizardKing
 					double r = t % 6 < 2 ? 30 : 900;
 					inp.MX = (int)(r * Math.Cos(t * 3));
 					inp.MY = (int)(r * Math.Sin(t * 3));
+					inp.Straight = t % 6 < 2 ? 0 : 31;
 				}
 				app.Post(delegate { app.OnInput(inp); });
 				Thread.Sleep(16);
@@ -1811,21 +1815,24 @@ namespace LizardKing
 		public const float PadCant = 9;
 
 		// A pad as the mouse, in the pad's own frame: a surface that moves
-		// with what the PC gets, so the trackball's roll and glide and the
-		// gyro show on the right pad as the one motion they are, and the
-		// wheel on the left (see MouseMotion). Dots for the pointer, ribs
-		// for the wheel; lit while the thumb is on the pad, since the
-		// output's own bursts flicker too fast to light by.
+		// with what the PC gets, so the thumb's and the gyro's motion show
+		// on the right pad as the one they are, and the wheel on the left
+		// (see MouseMotion). Dots for the pointer, ribs for the wheel; lit
+		// while the thumb is on the pad, since the output's own bursts
+		// flicker too fast to light by. The pointer's inner zone, best for
+		// fine motion, is two thirds of the pad while it moves fine and
+		// shrinks to one third at 1:1, which the band shows best.
 		static void MouseSurface(Graphics g, bool right, InputState inp,
 					 Color ink, Color hidden, Color hiLine,
 					 Font padFont)
 		{
 			var m = right ? inp.Ball : inp.Wheel;
 			var c = inp.Has(right ? Btn.RPadT : Btn.LPadT) ? hiLine : hidden;
+			float side = 208 - (right ? inp.Straight * 104f / 31 : 0);
 			var st = g.Save();
 			using (var pad = RoundRect(0, 0, 312, 312, 34))
-			using (var inner = RoundRect(0, 0, 192, 192, 20))
-			using (var edge = new Pen(hidden, 2.5f)) {
+			using (var inner = RoundRect(0, 0, side, side, 20))
+			using (var edge = new Pen(hidden, right ? 8 : 2.5f)) {
 				g.SetClip(pad, CombineMode.Intersect);
 				var all = g.Save();
 				g.SetClip(inner, CombineMode.Exclude);
@@ -2863,7 +2870,7 @@ namespace LizardKing
 
 		// The timer alone can't keep the controller: Windows fires it only
 		// when nothing else is queued, and a stream of input with its
-		// redraws (a long trackball spin) keeps the queue full past the
+		// redraws (a long scroll) keeps the queue full past the
 		// puck's 1 s, which hands the mouse back. Handling input proves the
 		// window thread alive just as well.
 		int beatAt;

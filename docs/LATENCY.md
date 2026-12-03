@@ -41,8 +41,7 @@ These trade a few milliseconds for intent:
 | Delay | Value | Why |
 |---|---|---|
 | Layer change | 30 ms (`LK_SWITCH_MS`) | a brushed pad doesn't flicker the layer; a held button keeps the layer it was pressed in, and pad clicks use the undebounced layer, so a quick tap still clicks |
-| Cursor smoothing | none below ~250 px/s; easing to 30% of the remaining gap per report above ~2,000 px/s | slow movement is exactly 1:1; fast swipes are smoothed and land where 1:1 would put them |
-| Pad position | every 2nd–3rd report (8–12 ms) | the controller refreshes pad positions at that rate; the trackball measures speed per new position |
+| Pad position | every 2nd–3rd report (8–12 ms) | the controller refreshes pad positions at that rate; the scroll wheel measures speed per new position |
 | Scroll wheel | at most one report per 16 ms (`LK_WHEEL_GAP_MS`) | some apps stutter on a wheel report every 4 ms; a large step or the wheel stopping goes out at once |
 | Guide button | on release; held 80 ms | a tap can only be told from a medium press when it ends |
 

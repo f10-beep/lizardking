@@ -28,8 +28,9 @@ rf_link.cpp          the controller protocol: discovery, bonding, the poll
    │
    ▼  g_active->onReport45(slot, …)          (controllers.h)
 mode_lizardking.cpp  LizardKing: layers (both pads = keyboard, else the
-                     gamepad, its pads the mouse), trackball cursor, scroll, keyboard zones, the
-                     Guide button and its chords, the Guide's serial protocol
+                     gamepad, its pads the mouse), pointer, scroll, keyboard
+                     zones, the Guide button and its chords, the Guide's
+                     serial protocol
    ├─ mode_xinput.cpp   XInput class driver, bond selection, rumble
    ├─ HID keyboard + mouse + consumer interface (in mode_lizardking.cpp)
    └─ guide_drive.cpp   the read-only guide drive (synthesized FAT12)

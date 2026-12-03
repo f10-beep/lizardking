@@ -121,7 +121,7 @@ make check    # format-check + trailing-comment lint
 make format   # apply kernel style
 make keymap   # push the source's key map to the running puck, no reflash
 make keymap-chart   # redraw the README's button map, key map and icon (Windows)
-make tune SET="LK_GYRO_SENS_SLOW 10"   # set a feel constant live (no SET:
+make tune SET="LK_GYRO_SENS 10"   # set a feel constant live (no SET:
               # list them); both last until the puck reboots
 make bench    # how fast the key map reaches the screen, no one typing
               # (Windows; shows the key map for about 25 s)

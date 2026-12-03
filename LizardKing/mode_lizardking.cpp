@@ -36,56 +36,29 @@ static int LK_KEY_CLICK_OFF = 1700;
 // Steam Input's desktop default
 static int LK_PX_DIV = 104;
 
-// While touching, the cursor chases the thumb's absolute (1:1) position,
-// closing a fraction of the gap each report: all of it at thumb speeds up
-// to FOLLOW_SLOW px/report, easing to FOLLOW_MIN at FOLLOW_FAST. Fast swipes
-// are smoothed, yet the cursor lands where 1:1 puts it once the thumb slows,
-// so it never drifts. The speed is smoothed by SPEED_ALPHA and starts from
-// the ball's speed when the thumb lands on a moving ball, so a tap's jitter
-// cannot fling it.
-static float LK_FOLLOW_SLOW = 1.0f;
-static float LK_FOLLOW_FAST = 8.0f;
-static float LK_FOLLOW_MIN = 0.3f;
-static float LK_SPEED_ALPHA = 0.4f;
+// The pointer (see pointerStep) is 1:1 while its input moves straight and
+// PAD_FINE of that while it gets nowhere, judged over a window of travel:
+// PAD_STRAIGHT, a share of the pad's width. It has to be well under half the
+// pad, the length of an ordinary swipe, or a swipe never gets to 1:1.
+static float LK_PAD_STRAIGHT = 0.125f;
+static float LK_PAD_FINE = 0.25f;
+
 // The pad refreshes the thumb position only every 2nd-3rd report and repeats
-// it in between, so the thumb speed is measured per new position: its travel
-// over the time since the previous new position, in px per nominal report
+// it in between, so the wheel's speed is measured per new position: its travel
+// over the time since the previous new position, in notches per nominal report
 // (REPORT_US). Repeats are skipped; none for STILL_US means the thumb is
 // still. Taken per report, the repeats read as stops.
 #define LK_REPORT_US 4000.0f
 #define LK_STILL_US 16000u
 
-// On lift the ball keeps the cursor's velocity, smoothed by LAUNCH_ALPHA so
-// the twist at the end of a swipe does not decide the glide, and the rest
-// of the gap is dropped. Touching a moving ball stops it.
+// smoothing of the wheel's speed, which it keeps when the thumb lifts
 static float LK_LAUNCH_ALPHA = 0.35f;
 
-// Free-spinning ball: exponential friction plus a small constant drag, so
-// slow spins end instead of crawling.
-static float LK_GLIDE_DECAY = 0.9835f;
-static float LK_GLIDE_DRAG = 0.006f;
-static float LK_GLIDE_MAX = 40.0f;
-// A touch that is not driving the cursor (keyboard layer) brakes the ball
-// like a resting finger instead of stopping it dead.
-static float LK_GHOST_DECAY = 0.88f;
-
-// Pressure dead zone: the cursor ignores thumb travel within a radius that
-// is DEADZONE_PX at zero pressure (a feather touch, about to lift off),
-// shrinks to 0 by DZ_START, then grows back to DEADZONE_PX at DZ_FULL (below
-// the click) and stays full for the whole click, so presses, releases and
-// light lift-offs land where aimed. Beyond it the cursor is pulled along at
-// the edge, so drags still work. A radius never makes the cursor creep while
-// a click is held, which slowing the follow rate did.
-static int LK_DZ_START = 400;
-static int LK_DZ_FULL = 2200;
-static float LK_DEADZONE_PX = 10.0f;
-// Lift dead zone: a thumb rolling off drops pressure fast and its contact
-// point wobbles. Each pad count per report of pressure drop opens LIFT_GAIN
-// px of dead zone (up to LIFT_MAX), shrinking by LIFT_DECAY per report, so
-// a thumb that presses back down is followed 1:1 again. The launch velocity
-// updates more slowly the wider it is (half as fast at LIFT_HOLD_PX), so a
-// flick ending in a lift keeps its launch and a settled lift has none,
-// while pressure wobble barely matters.
+// A thumb rolling off drops pressure fast. Each pad count per report of drop
+// opens LIFT_GAIN of lift (up to LIFT_MAX), shrinking by LIFT_DECAY per report.
+// The wheel's launch velocity updates more slowly the wider it is (half as
+// fast at LIFT_HOLD_PX), so a flick ending in a lift keeps its launch and a
+// settled lift has none.
 static float LK_LIFT_GAIN = 0.1f;
 static float LK_LIFT_MAX = 40.0f;
 static float LK_LIFT_DECAY = 0.8f;
@@ -101,16 +74,16 @@ static float LK_LIFT_HOLD_PX = 2.0f;
 static float LK_SCROLL_REV = 24.0f;
 static float LK_SCROLL_R_IN = 0.2f;
 static float LK_SCROLL_R_OUT = 0.65f;
-// Scroll momentum, like a free-spinning wheel, and built like the
-// trackball's: while the thumb turns the wheel its speed is kept up to date
-// (see wheelSpeed), and lifting the thumb lets the wheel keep turning at
-// that speed. Its friction falls smoothly with speed, with no threshold: the
-// speed is kept ×SCROLL_GRIP per report when slow and ×SCROLL_DECAY when fast,
-// half way at SCROLL_GRIP_V, less a constant SCROLL_DRAG that ends it. A slow
-// lift stops almost at once; a fast one coasts, and as it slows the grip
-// takes hold and it settles. A thumb back on the left pad catches it. A single reading more than SCROLL_OUTLIER times the current speed, plus
-// SCROLL_CAP notches per report (a junk position at the pad's edge), is
-// capped.
+// Scroll momentum, like a free-spinning wheel: while the thumb turns the
+// wheel its speed is kept up to date (see wheelSpeed), and lifting the thumb
+// lets the wheel keep turning at that speed. Its friction falls smoothly with
+// speed, with no threshold: the speed is kept ×SCROLL_GRIP per report when slow
+// and ×SCROLL_DECAY when fast, half way at SCROLL_GRIP_V, less a constant
+// SCROLL_DRAG that ends it. A slow lift stops almost at once; a fast one
+// coasts, and as it slows the grip takes hold and it settles. A thumb back on
+// the left pad catches it. A single reading more than SCROLL_OUTLIER times the
+// current speed, plus SCROLL_CAP notches per report (a junk position at the
+// pad's edge), is capped.
 static float LK_SCROLL_OUTLIER = 3.0f;
 static float LK_SCROLL_CAP = 0.12f;
 // Wheel reports at most every WHEEL_GAP_MS: fast scrolling goes out as fewer,
@@ -161,7 +134,7 @@ static int LK_TICK_DUR = 20;
 static int LK_KBD_ON_DB = -12;
 static int LK_KBD_OFF_DB = -18;
 static int LK_KBD_DUR = 30;
-// a tick per TICK_PX of cursor travel, so ticks slow down with the ball
+// a tick per TICK_PX of cursor travel, so ticks slow down with it
 static float LK_TICK_PX = 24.0f;
 #define LK_TICK_MIN_MS 12u
 
@@ -419,7 +392,7 @@ static struct {
 	float vel; // the wheel's speed while turned, notches per report
 	uint32_t sampleUs; // when the pad last gave a new position
 	int16_t prevP; // pad pressure on the previous report
-	float liftR; // the thumb rolling off: as the ball's lift dead zone
+	float liftR; // the thumb rolling off, see LK_LIFT_GAIN
 	float glide; // momentum after a lift, notches per report
 	uint32_t sentMs; // when the last wheel report went out
 	bool wasActive; // scrolling on the previous report
@@ -428,17 +401,6 @@ static struct {
 // serial console '~w': one line per report while scrolling or coasting
 bool g_lkScrollTrace;
 bool g_lkGyroTrace;
-
-// the virtual trackball behind the cursor (cursor px per report)
-static struct {
-	bool held; // thumb is driving the cursor
-	float vx, vy;
-	float gapX, gapY; // thumb travel the cursor has not caught up to
-	float speed;
-	uint32_t sampleUs; // when the pad last reported a new thumb position
-	int16_t prevP;
-	float liftR; // lift dead zone radius, px
-} s_ball;
 
 static bool bondAlive(int slot, unsigned long now)
 {
@@ -712,108 +674,60 @@ static void padDelta(Pad &p, bool touch, int16_t x, int16_t y, int *dx, int *dy)
 	p.y = y;
 }
 
-static float followRate(float speed)
-{
-	if (speed <= LK_FOLLOW_SLOW)
-		return 1.0f;
-	if (speed >= LK_FOLLOW_FAST)
-		return LK_FOLLOW_MIN;
-	float t = (speed - LK_FOLLOW_SLOW) / (LK_FOLLOW_FAST - LK_FOLLOW_SLOW);
-	t = t * t * (3.0f - 2.0f * t);
-	return 1.0f + (LK_FOLLOW_MIN - 1.0f) * t;
-}
+// The input's path over the last window of travel, as points evenly spaced
+// along it, oldest at `at`, in px from the touchdown. An average that fades
+// with distance would be shorter, but it takes each stroke of a jitter for
+// straight motion, and the cursor drifts as the gap is paid out.
+#define PATH_N 32
+// per report: the meter follows within about 50 ms
+#define LK_METER_EASE 0.08f
+static struct {
+	float x[PATH_N], y[PATH_N];
+	int at;
+	float since; // travel since the newest point
+	float px, py;
+	float gapX, gapY; // from the cursor to where 1:1 would have it
+	float straight; // 0 getting nowhere .. 1 straight
+} s_pointer;
 
-// see LK_DEADZONE_PX: full at 0 and from DZ_FULL up, 0 at DZ_START
-static float deadZone(int16_t p, bool click)
-{
-	if (click || p >= LK_DZ_FULL)
-		return LK_DEADZONE_PX;
-	float t;
-	if (p < LK_DZ_START) {
-		t = 1.0f - (float)(p > 0 ? p : 0) / (float)LK_DZ_START;
-		return LK_DEADZONE_PX * t * t;
-	}
-	t = (float)(p - LK_DZ_START) / (float)(LK_DZ_FULL - LK_DZ_START);
-	return LK_DEADZONE_PX * (1.0f - (1.0f - t) * (1.0f - t));
-}
+// s_pointer.straight as the Guide shows it, eased
+static float s_meter;
 
-// Update s_ball.speed from the thumb's travel this report (see
-// LK_REPORT_US).
-static void thumbSpeed(float tx, float ty)
+// Pointer movement for the input's, (dx, dy): the thumb's on the pad and the
+// gyro's together. Straightness is how far the input got over the last window
+// of travel, against the window. Straight motion is 1:1 and closes the gap;
+// motion that gets nowhere is fine motion and leaves the gap alone.
+// Everything goes by distance, not time, so the cursor never moves by itself.
+// A touch starts with the window all at one point, so it starts fine.
+static void pointerStep(float dx, float dy, float *fx, float *fy)
 {
-	uint32_t now = micros();
-	uint32_t dt = now - s_ball.sampleUs;
-	float v;
-	if (tx || ty) {
-		s_ball.sampleUs = now;
-		float reports = dt / LK_REPORT_US;
-		v = sqrtf(tx * tx + ty * ty) / (reports > 1 ? reports : 1);
-	} else if (dt > LK_STILL_US) {
-		v = 0;
-	} else {
+	*fx = *fy = 0;
+	float d = sqrtf(dx * dx + dy * dy);
+	if (d == 0)
 		return;
+	float window = fmaxf(LK_PAD_STRAIGHT * 65534.0f / LK_PX_DIV, 1.0f);
+	float seg = window / PATH_N;
+	float t = seg - s_pointer.since;
+	for (; t <= d; t += seg) {
+		s_pointer.x[s_pointer.at] = s_pointer.px + dx * t / d;
+		s_pointer.y[s_pointer.at] = s_pointer.py + dy * t / d;
+		s_pointer.at = (s_pointer.at + 1) % PATH_N;
 	}
-	s_ball.speed += (v - s_ball.speed) * LK_SPEED_ALPHA;
-}
+	s_pointer.since = d - (t - seg);
+	s_pointer.px += dx;
+	s_pointer.py += dy;
 
-// Advance the trackball one report and return the cursor motion in px.
-// (tx, ty) is the thumb's travel; `held` means it is driving the cursor.
-static void ballStep(bool held, bool touch, float tx, float ty, int16_t p,
-		     bool click, float *fx, float *fy)
-{
-	if (held) {
-		if (!s_ball.held) {
-			s_ball.speed = sqrtf(s_ball.vx * s_ball.vx +
-					     s_ball.vy * s_ball.vy);
-			s_ball.sampleUs = micros();
-			s_ball.vx = s_ball.vy = 0;
-			s_ball.gapX = s_ball.gapY = 0;
-			s_ball.prevP = p;
-			s_ball.liftR = 0;
-		}
-		s_ball.held = true;
-		int drop = s_ball.prevP - p;
-		s_ball.prevP = p;
-		float lr = drop > 0 ? drop * LK_LIFT_GAIN : 0.0f;
-		s_ball.liftR *= LK_LIFT_DECAY;
-		if (lr > s_ball.liftR)
-			s_ball.liftR = lr < LK_LIFT_MAX ? lr : LK_LIFT_MAX;
-		s_ball.gapX += tx;
-		s_ball.gapY += ty;
-		thumbSpeed(tx, ty);
-		float r = deadZone(p, click);
-		if (s_ball.liftR > r)
-			r = s_ball.liftR;
-		float gap = sqrtf(s_ball.gapX * s_ball.gapX +
-				  s_ball.gapY * s_ball.gapY);
-		float k = gap > r ? (gap - r) / gap * followRate(s_ball.speed) :
-				    0.0f;
-		*fx = s_ball.gapX * k;
-		*fy = s_ball.gapY * k;
-		s_ball.gapX -= *fx;
-		s_ball.gapY -= *fy;
-		float a = LK_LAUNCH_ALPHA * LK_LIFT_HOLD_PX /
-			  (LK_LIFT_HOLD_PX + s_ball.liftR);
-		s_ball.vx += (*fx - s_ball.vx) * a;
-		s_ball.vy += (*fy - s_ball.vy) * a;
-		return;
-	}
-	s_ball.held = false;
-	if (touch) {
-		s_ball.vx *= LK_GHOST_DECAY;
-		s_ball.vy *= LK_GHOST_DECAY;
-	}
-	float sp = sqrtf(s_ball.vx * s_ball.vx + s_ball.vy * s_ball.vy);
-	float nsp = sp > LK_GLIDE_MAX ? LK_GLIDE_MAX :
-					sp * LK_GLIDE_DECAY - LK_GLIDE_DRAG;
-	if (nsp <= 0) {
-		s_ball.vx = s_ball.vy = 0;
-	} else {
-		s_ball.vx *= nsp / sp;
-		s_ball.vy *= nsp / sp;
-	}
-	*fx = s_ball.vx;
-	*fy = s_ball.vy;
+	float nx = s_pointer.px - s_pointer.x[s_pointer.at];
+	float ny = s_pointer.py - s_pointer.y[s_pointer.at];
+	// squared, so that jitter, which is never quite 0, still counts as fine
+	float w = fminf((nx * nx + ny * ny) / (window * window), 1.0f);
+	s_pointer.straight = w;
+	float k = LK_PAD_FINE + (1 - LK_PAD_FINE) * w;
+	float close = 1 - expf(-w * d / window);
+	*fx = dx * k + s_pointer.gapX * close;
+	*fy = dy * k + s_pointer.gapY * close;
+	s_pointer.gapX += dx - *fx;
+	s_pointer.gapY += dy - *fy;
 }
 
 // ---- output ----
@@ -961,7 +875,7 @@ static void releaseAll()
 	memset(s_an, 0, sizeof s_an);
 	memset(s_pad, 0, sizeof s_pad);
 	memset(&s_gp, 0, sizeof s_gp);
-	memset(&s_ball, 0, sizeof s_ball);
+	memset(&s_pointer, 0, sizeof s_pointer);
 	s_prevBtn = 0;
 	s_layer = s_cand = LY_CTRL;
 	s_carryX = s_carryY = 0;
@@ -1164,23 +1078,24 @@ static void streamState(const uint8_t zone[2])
 }
 
 // Live input for the Guide's controller drawing: "KB buttons lt rt lx ly rx
-// ry lpx lpy rpx rpy own0 own1 mx my mw" (buttons in hex as the Guide sees
-// them, with derived pad clicks and trigger bits; triggers 0..31; sticks and
-// pad positions -32..32, pads 0 when untouched; ownN in hex, the held
+// ry lpx lpy rpx rpy own0 own1 mx my mw straight" (buttons in hex as the Guide
+// sees them, with derived pad clicks and trigger bits; triggers 0..31; sticks
+// and pad positions -32..32, pads 0 when untouched; ownN in hex, the held
 // buttons that belong to layer N, so a button held across a layer change
 // stays lit in the panel it acts in; m the mouse output's travel, see
-// travelStep). Coarse steps keep stick and pad jitter from flooding the
-// port; sent only on a change, at most every 8 ms, and dropped rather than
-// waited for when the CDC buffer is full.
+// travelStep; straight the pointer's motion, 0 fine .. 31 1:1). Coarse steps
+// keep stick and pad jitter from flooding the port; sent only on a change, at
+// most every 8 ms, and dropped rather than waited for when the CDC buffer is
+// full.
 static int32_t s_travelX, s_travelY;
 static float s_travelW;
 
 static void streamInput(const PuckInput &in, uint32_t b, uint32_t now)
 {
-	static int16_t last[13];
+	static int16_t last[14];
 	static uint32_t lastB = 0xFFFFFFFF, lastOwn[LY_N], lastMs;
 	bool lTouch = b & TB_LPADT, rTouch = b & TB_RPADT;
-	const int16_t cur[13] = {
+	const int16_t cur[14] = {
 		(int16_t)(in.lt >> 3),
 		(int16_t)(in.rt >> 3),
 		(int16_t)(in.lx / 1024),
@@ -1194,6 +1109,7 @@ static void streamInput(const PuckInput &in, uint32_t b, uint32_t now)
 		(int16_t)s_travelX,
 		(int16_t)s_travelY,
 		(int16_t)(int32_t)s_travelW,
+		(int16_t)(s_meter * 31 + 0.5f),
 	};
 	if (b == lastB && !memcmp(cur, last, sizeof cur) &&
 	    !memcmp(s_own, lastOwn, sizeof lastOwn))
@@ -1204,11 +1120,12 @@ static void streamInput(const PuckInput &in, uint32_t b, uint32_t now)
 	lastMs = now;
 	memcpy(last, cur, sizeof cur);
 	memcpy(lastOwn, s_own, sizeof lastOwn);
-	Serial.printf("KB %lx %d %d %d %d %d %d %d %d %d %d %lx %lx %d %d %d\n",
-		      (unsigned long)b, cur[0], cur[1], cur[2], cur[3], cur[4],
-		      cur[5], cur[6], cur[7], cur[8], cur[9],
-		      (unsigned long)s_own[LY_CTRL],
-		      (unsigned long)s_own[LY_KBD], cur[10], cur[11], cur[12]);
+	Serial.printf(
+		"KB %lx %d %d %d %d %d %d %d %d %d %d %lx %lx %d %d %d %d\n",
+		(unsigned long)b, cur[0], cur[1], cur[2], cur[3], cur[4],
+		cur[5], cur[6], cur[7], cur[8], cur[9],
+		(unsigned long)s_own[LY_CTRL], (unsigned long)s_own[LY_KBD],
+		cur[10], cur[11], cur[12], cur[13]);
 }
 
 void lkDumpKeymap()
@@ -1325,12 +1242,11 @@ static float circularScroll(bool touch, int16_t x, int16_t y)
 
 // Wheel report value this report: circular scroll with a texture tick every
 // LK_SCROLL_TICK notches, in 1/120 notches once the host enabled them.
-// The wheel's speed while the thumb turns it, the way thumbSpeed and
-// ballStep track the cursor's: measured per new pad position over the real
-// time since the previous one (the pad repeats positions; none for STILL_US
-// means the thumb is still), and smoothed by LAUNCH_ALPHA -- less while the
-// pressure falls as the thumb rolls off (as the ball's lift dead zone), so
-// the lift's wobble doesn't decide the coast.
+// The wheel's speed while the thumb turns it: measured per new pad position
+// over the real time since the previous one (the pad repeats positions; none
+// for STILL_US means the thumb is still), and smoothed by LAUNCH_ALPHA -- less
+// while the pressure falls as the thumb rolls off (see LK_LIFT_GAIN), so the
+// lift's wobble doesn't decide the coast.
 static void wheelSpeed(float n, int16_t p)
 {
 	uint32_t now = micros();
@@ -1422,127 +1338,68 @@ static int wheelStep(bool active, bool lTouch, int16_t x, int16_t y, int16_t p,
 
 // raw gyro counts per degree per second (the +-2000 deg/s range)
 #define LK_GYRO_PER_DPS 16.4f
-// Cursor counts per degree the controller turns, rising with speed: slow,
-// careful aim gets the low end for precision, a fast swing the high end so a
-// big turn stays short (JoyShockMapper's acceleration).
-static float LK_GYRO_SENS_SLOW = 8.0f;
-static float LK_GYRO_SENS_FAST = 20.0f;
-static float LK_GYRO_SLOW_DPS = 15.0f;
-static float LK_GYRO_FAST_DPS = 75.0f;
-// Soft smoothing: below this speed the input blends into the average of the
-// last LK_GYRO_SMOOTH_N reports, fading out as speed rises, which steadies
-// hand tremor without lagging deliberate movement.
-static float LK_GYRO_SMOOTH_DPS = 5.0f;
-#define LK_GYRO_SMOOTH_N 8
-// Player space (as in JoyShockMapper): turning is measured about gravity, so
-// it feels the same however the controller is tilted in the hands; a turn
-// leaning into roll counts up to this much more, capped at the full rate.
-static float LK_GYRO_YAW_RELAX = 1.41f;
-// a sample this close to the bias, while not aiming, is the controller at
-// rest, and the bias follows it (the gyro drifts a few counts)
-static float LK_GYRO_STILL = 60.0f;
-static float LK_GYRO_BIAS_RATE = 0.004f;
-// gravity, low-passed from the accelerometer, per report
-#define LK_GYRO_GRAVITY_RATE 0.05f
-// Signs: turning right moves the cursor right, tilting the top up moves it
-// up (controller axes: x right, y toward the triggers, z out of the face).
-static float LK_GYRO_YAW_SIGN = -1.0f;
-static float LK_GYRO_PITCH_SIGN = -1.0f;
+// cursor counts per degree the controller turns, before pointerStep
+static float LK_GYRO_SENS = 20.0f;
+// A gyro at rest can read a small constant turn, different on every controller
+// and with its temperature. It counts as at rest when no axis varies by more
+// than REST_RANGE raw counts (4 deg/s) over REST_N samples (1 s). The one
+// controller measured varied by about 1 deg/s on a table and by 9 or more in
+// one person's hands; the limit leaves room for noisier sensors and steadier
+// hands. How steady it reads, not how near zero, so a large error is learned
+// too.
+#define LK_GYRO_REST_N 250
+static int LK_GYRO_REST_RANGE = 66;
+// what each controller's gyro reads at rest: none until it has been at rest
+static float s_gyroRest[NSLOT][3];
 
-static struct {
-	float bx, by, bz;
-	float ay, az;
-	uint32_t lastUs;
-	// recent yaw/pitch rates for smoothing, deg/s
-	float histYaw[LK_GYRO_SMOOTH_N], histPitch[LK_GYRO_SMOOTH_N];
-	uint8_t histAt;
-	bool aimed;
-	// gyro travel the cursor hasn't taken yet: the dead zone, as the
-	// trackball's gap
-	float gapX, gapY;
-} s_gyro;
-
-// Pointer movement from the gyro this report. The right pad is the mouse, and
-// gyro is a second input to it while the thumb is on the pad, as on the
-// original Steam Controller: lifting the thumb pauses it, which is how the
-// aim ratchets.
-// It shares the trackball's pressure and lift dead zones, radius r: pressing,
-// clicking and rolling off the pad tilt the controller too. It never feeds
-// the trackball's momentum, so the ratchet stops it dead.
-static void gyroStep(const PuckInput &in, bool aiming, float r, float *dx,
-		     float *dy)
+static void gyroRest(const int16_t g[3])
 {
+	static int n;
+	static int16_t lo[3], hi[3];
+	static int32_t sum[3];
+	if (!g) {
+		n = 0;
+		return;
+	}
+	for (int i = 0; i < 3; i++) {
+		lo[i] = n ? min(lo[i], g[i]) : g[i];
+		hi[i] = n ? max(hi[i], g[i]) : g[i];
+		sum[i] = n ? sum[i] + g[i] : g[i];
+	}
+	n++;
+	for (int i = 0; i < 3; i++)
+		if (hi[i] - lo[i] > LK_GYRO_REST_RANGE)
+			n = 0;
+	if (n < LK_GYRO_REST_N)
+		return;
+	for (int i = 0; i < 3; i++)
+		s_gyroRest[s_slot][i] = (float)sum[i] / n;
+	n = 0;
+}
+
+// The gyro's movement this report, for pointerStep to add to the thumb's: the
+// controller's own two axes (x right, z out of its face, so turning right and
+// tilting the top up read negative), less what they read at rest. The right
+// pad is the mouse, and gyro is a second input to it while the thumb is on the
+// pad: lifting the thumb pauses it, which is how the aim ratchets.
+static void gyroStep(const PuckInput &in, bool aiming, float *dx, float *dy)
+{
+	static uint32_t lastUs;
 	*dx = *dy = 0;
-	s_gyro.ay += LK_GYRO_GRAVITY_RATE * (in.ay - s_gyro.ay);
-	s_gyro.az += LK_GYRO_GRAVITY_RATE * (in.az - s_gyro.az);
-	float wx = in.gx - s_gyro.bx, wy = in.gy - s_gyro.by,
-	      wz = in.gz - s_gyro.bz;
-	uint32_t dtUs = in.imuTimestampUs - s_gyro.lastUs;
-	bool fresh = dtUs != 0;
-	s_gyro.lastUs = in.imuTimestampUs;
-	// each touch starts with a clean smoothing history and dead zone
-	if (aiming && !s_gyro.aimed) {
-		memset(s_gyro.histYaw, 0, sizeof s_gyro.histYaw);
-		memset(s_gyro.histPitch, 0, sizeof s_gyro.histPitch);
-		s_gyro.gapX = s_gyro.gapY = 0;
-	}
-	s_gyro.aimed = aiming;
-	if (!aiming) {
-		if (fresh && fabsf(wx) < LK_GYRO_STILL &&
-		    fabsf(wy) < LK_GYRO_STILL && fabsf(wz) < LK_GYRO_STILL) {
-			s_gyro.bx += LK_GYRO_BIAS_RATE * wx;
-			s_gyro.by += LK_GYRO_BIAS_RATE * wy;
-			s_gyro.bz += LK_GYRO_BIAS_RATE * wz;
-		}
+	uint32_t dtUs = in.imuTimestampUs - lastUs;
+	lastUs = in.imuTimestampUs;
+	if (!dtUs)
 		return;
-	}
-	// a gap (a lost report, a reconnect) is not a turn
-	if (!fresh || dtUs > 20000)
+	// a gap (a lost report, a reconnect) is not a turn, nor rest
+	bool gap = dtUs > 20000;
+	const int16_t g[3] = { in.gx, in.gy, in.gz };
+	gyroRest(aiming || gap ? nullptr : g);
+	if (!aiming || gap)
 		return;
-	float g = sqrtf(s_gyro.ay * s_gyro.ay + s_gyro.az * s_gyro.az);
-	if (g < 1.0f)
-		return;
-	float worldYaw = (wy * s_gyro.ay + wz * s_gyro.az) / g;
-	float yaw = fminf(fabsf(worldYaw) * LK_GYRO_YAW_RELAX,
-			  sqrtf(wy * wy + wz * wz));
-	yaw = copysignf(yaw, worldYaw) / LK_GYRO_PER_DPS;
-	float pitch = wx / LK_GYRO_PER_DPS;
-
-	float speed = sqrtf(yaw * yaw + pitch * pitch);
-	uint8_t at = s_gyro.histAt;
-	s_gyro.histAt = (uint8_t)((at + 1) % LK_GYRO_SMOOTH_N);
-	s_gyro.histYaw[at] = yaw;
-	s_gyro.histPitch[at] = pitch;
-	float avgYaw = 0, avgPitch = 0;
-	for (int i = 0; i < LK_GYRO_SMOOTH_N; i++) {
-		avgYaw += s_gyro.histYaw[i];
-		avgPitch += s_gyro.histPitch[i];
-	}
-	avgYaw /= LK_GYRO_SMOOTH_N;
-	avgPitch /= LK_GYRO_SMOOTH_N;
-	float direct = constrain((speed - LK_GYRO_SMOOTH_DPS / 2) /
-					 (LK_GYRO_SMOOTH_DPS / 2),
-				 0.0f, 1.0f);
-	yaw = direct * yaw + (1 - direct) * avgYaw;
-	pitch = direct * pitch + (1 - direct) * avgPitch;
-
-	float t = constrain((speed - LK_GYRO_SLOW_DPS) /
-				    (LK_GYRO_FAST_DPS - LK_GYRO_SLOW_DPS),
-			    0.0f, 1.0f);
-	float sens =
-		LK_GYRO_SENS_SLOW + t * (LK_GYRO_SENS_FAST - LK_GYRO_SENS_SLOW);
-	float k = dtUs * 1e-6f * sens;
-	s_gyro.gapX += LK_GYRO_YAW_SIGN * yaw * k;
-	s_gyro.gapY += LK_GYRO_PITCH_SIGN * pitch * k;
-	float gap =
-		sqrtf(s_gyro.gapX * s_gyro.gapX + s_gyro.gapY * s_gyro.gapY);
-	if (gap <= r)
-		return;
-	float out = (gap - r) / gap;
-	*dx = s_gyro.gapX * out;
-	*dy = s_gyro.gapY * out;
-	s_gyro.gapX -= *dx;
-	s_gyro.gapY -= *dy;
+	const float *rest = s_gyroRest[s_slot];
+	float k = dtUs * 1e-6f * LK_GYRO_SENS / LK_GYRO_PER_DPS;
+	*dx = (rest[2] - in.gz) * k;
+	*dy = (rest[0] - in.gx) * k;
 }
 
 // The Guide draws the mouse the pads make as a surface under each pad that
@@ -1557,35 +1414,40 @@ static void travelStep(int dx, int dy, int wheel)
 	s_travelW = fmodf(s_travelW, 65536.0f);
 }
 
-// Outside the keyboard the pads are the mouse: right pad = trackball pointer,
+// Outside the keyboard the pads are the mouse: right pad = pointer,
 // left pad = circular wheel.
 static void mouseStep(const PuckInput &in, uint8_t touchLayer, int rdx, int rdy,
 		      uint32_t now)
 {
 	bool rTouch = in.buttons & TB_RPADT, lTouch = in.buttons & TB_LPADT;
 	bool mouse = touchLayer == LY_CTRL && s_layer == LY_CTRL;
-	float tx = (float)rdx / LK_PX_DIV, ty = (float)-rdy / LK_PX_DIV;
-	float fx, fy;
-	ballStep(mouse && rTouch, rTouch, tx, ty, in.rpz, s_pad[PAD_R].click,
-		 &fx, &fy);
-	if (g_lkTrace && Serial.availableForWrite() > 60)
-		Serial.printf("R %lu %d %d %.1f %.1f %.1f %.1f %.1f %.1f %.1f "
-			      "%.1f\n",
-			      (unsigned long)now, rTouch ? 1 : 0, in.rpz, tx,
-			      ty, fx, fy, s_ball.vx, s_ball.vy, s_ball.liftR,
-			      s_ball.speed);
-	moveTick(sqrtf(fx * fx + fy * fy), now);
-
+	bool driving = mouse && rTouch;
+	float fx = 0, fy = 0;
+	float px = (float)rdx / LK_PX_DIV, py = (float)-rdy / LK_PX_DIV;
 	float gx, gy;
-	float r = fmaxf(deadZone(in.rpz, s_pad[PAD_R].click), s_ball.liftR);
-	gyroStep(in, mouse && rTouch, r, &gx, &gy);
-	fx += gx + s_carryX;
-	fy += gy + s_carryY;
-	int dx = clampI8(fx), dy = clampI8(fy), wheel = 0;
+	gyroStep(in, driving, &gx, &gy);
+	if (driving)
+		pointerStep(px + gx, py + gy, &fx, &fy);
+	else
+		memset(&s_pointer, 0, sizeof s_pointer);
+	s_meter += (s_pointer.straight - s_meter) * LK_METER_EASE;
+	if (g_lkTrace && Serial.availableForWrite() > 60)
+		Serial.printf("R %lu %d %d %d %d %.1f %.1f\n",
+			      (unsigned long)now, rTouch ? 1 : 0, in.rpz,
+			      in.rpx, in.rpy, fx, fy);
+	// the ticks are the thumb's: none for the gyro's share
+	float pad = sqrtf(px * px + py * py), gyro = sqrtf(gx * gx + gy * gy);
+	float share = pad > 0 ? pad / (pad + gyro) : 0;
+	moveTick(sqrtf(fx * fx + fy * fy) * share, now);
+
+	fx += s_carryX;
+	fy += s_carryY;
+	int dx = clampI8(fx), dy = clampI8(fy);
 	s_carryX = fx - dx;
 	s_carryY = fy - dy;
 
-	wheel = wheelStep(mouse && lTouch, lTouch, in.lpx, in.lpy, in.lpz, now);
+	int wheel =
+		wheelStep(mouse && lTouch, lTouch, in.lpx, in.lpy, in.lpz, now);
 	travelStep(dx, dy, wheel);
 
 	uint8_t mbtn = 0;
@@ -1920,37 +1782,29 @@ static const struct {
 	int *i;
 	float shipped;
 } TUNABLES[] = {
-	TUNE_I(LK_SWITCH_MS),	    TUNE_I(LK_CLICK_ON),
-	TUNE_I(LK_CLICK_OFF),	    TUNE_I(LK_KEY_CLICK_ON),
-	TUNE_I(LK_KEY_CLICK_OFF),   TUNE_I(LK_PX_DIV),
-	TUNE_I(LK_DZ_START),	    TUNE_I(LK_DZ_FULL),
-	TUNE_I(LK_CLICK_ON_US),	    TUNE_I(LK_RELEASE_ON_US),
-	TUNE_I(LK_KEY_ON_US),	    TUNE_I(LK_KEY_RELEASE_ON_US),
-	TUNE_I(LK_TONE_HZ),	    TUNE_I(LK_TICK_DB),
-	TUNE_I(LK_TICK_DUR),	    TUNE_I(LK_KBD_ON_DB),
-	TUNE_I(LK_KBD_OFF_DB),	    TUNE_I(LK_KBD_DUR),
-	TUNE_I(LK_CORNER_DEG),	    TUNE_I(LK_CENTER),
-	TUNE_I(LK_ZONE_HYST),	    TUNE_I(LK_BUMP_DB),
-	TUNE_I(LK_BUMP_DUR),	    TUNE_I(LK_TRIG_ON),
-	TUNE_I(LK_TRIG_OFF),	    TUNE_F(LK_FOLLOW_SLOW),
-	TUNE_F(LK_FOLLOW_FAST),	    TUNE_F(LK_FOLLOW_MIN),
-	TUNE_F(LK_SPEED_ALPHA),	    TUNE_F(LK_LAUNCH_ALPHA),
-	TUNE_F(LK_GLIDE_DECAY),	    TUNE_F(LK_GLIDE_DRAG),
-	TUNE_F(LK_GLIDE_MAX),	    TUNE_F(LK_GHOST_DECAY),
-	TUNE_F(LK_DEADZONE_PX),	    TUNE_F(LK_LIFT_GAIN),
-	TUNE_F(LK_LIFT_MAX),	    TUNE_F(LK_LIFT_DECAY),
-	TUNE_F(LK_LIFT_HOLD_PX),    TUNE_F(LK_SCROLL_REV),
-	TUNE_F(LK_SCROLL_R_IN),	    TUNE_F(LK_SCROLL_R_OUT),
-	TUNE_F(LK_SCROLL_OUTLIER),  TUNE_F(LK_SCROLL_R_HOLD),
-	TUNE_F(LK_SCROLL_CAP),	    TUNE_F(LK_SCROLL_DECAY),
-	TUNE_F(LK_SCROLL_DRAG),	    TUNE_F(LK_SCROLL_GRIP),
-	TUNE_F(LK_SCROLL_GRIP_V),   TUNE_F(LK_SCROLL_TICK),
-	TUNE_F(LK_TICK_PX),	    TUNE_F(LK_GYRO_SENS_SLOW),
-	TUNE_F(LK_GYRO_SENS_FAST),  TUNE_F(LK_GYRO_SLOW_DPS),
-	TUNE_F(LK_GYRO_FAST_DPS),   TUNE_F(LK_GYRO_SMOOTH_DPS),
-	TUNE_F(LK_GYRO_YAW_RELAX),  TUNE_F(LK_GYRO_STILL),
-	TUNE_F(LK_GYRO_BIAS_RATE),  TUNE_F(LK_GYRO_YAW_SIGN),
-	TUNE_F(LK_GYRO_PITCH_SIGN), TUNE_F(LK_SCROLL_PLAY),
+	TUNE_I(LK_SWITCH_MS),	  TUNE_I(LK_CLICK_ON),
+	TUNE_I(LK_CLICK_OFF),	  TUNE_I(LK_KEY_CLICK_ON),
+	TUNE_I(LK_KEY_CLICK_OFF), TUNE_I(LK_PX_DIV),
+	TUNE_I(LK_CLICK_ON_US),	  TUNE_I(LK_RELEASE_ON_US),
+	TUNE_I(LK_KEY_ON_US),	  TUNE_I(LK_KEY_RELEASE_ON_US),
+	TUNE_I(LK_TONE_HZ),	  TUNE_I(LK_TICK_DB),
+	TUNE_I(LK_TICK_DUR),	  TUNE_I(LK_KBD_ON_DB),
+	TUNE_I(LK_KBD_OFF_DB),	  TUNE_I(LK_KBD_DUR),
+	TUNE_I(LK_CORNER_DEG),	  TUNE_I(LK_CENTER),
+	TUNE_I(LK_ZONE_HYST),	  TUNE_I(LK_BUMP_DB),
+	TUNE_I(LK_BUMP_DUR),	  TUNE_I(LK_TRIG_ON),
+	TUNE_I(LK_TRIG_OFF),	  TUNE_F(LK_PAD_STRAIGHT),
+	TUNE_F(LK_PAD_FINE),	  TUNE_F(LK_LAUNCH_ALPHA),
+	TUNE_F(LK_LIFT_GAIN),	  TUNE_F(LK_LIFT_MAX),
+	TUNE_F(LK_LIFT_DECAY),	  TUNE_F(LK_LIFT_HOLD_PX),
+	TUNE_F(LK_SCROLL_REV),	  TUNE_F(LK_SCROLL_R_IN),
+	TUNE_F(LK_SCROLL_R_OUT),  TUNE_F(LK_SCROLL_OUTLIER),
+	TUNE_F(LK_SCROLL_R_HOLD), TUNE_F(LK_SCROLL_CAP),
+	TUNE_F(LK_SCROLL_DECAY),  TUNE_F(LK_SCROLL_DRAG),
+	TUNE_F(LK_SCROLL_GRIP),	  TUNE_F(LK_SCROLL_GRIP_V),
+	TUNE_F(LK_SCROLL_TICK),	  TUNE_F(LK_TICK_PX),
+	TUNE_F(LK_GYRO_SENS),	  TUNE_I(LK_GYRO_REST_RANGE),
+	TUNE_F(LK_SCROLL_PLAY),
 };
 
 static bool devOverrides()
