@@ -43,9 +43,17 @@ static int LK_PX_DIV = 104;
 static float LK_PAD_STRAIGHT = 0.125f;
 static float LK_PAD_FINE = 0.25f;
 
+// A lifted thumb leaves the cursor its velocity, and a brake stops it (see
+// coastStep): it coasts for velocity x straightness x COAST_S seconds. The
+// velocity is the thumb's and the gyro's together, averaged over about
+// COAST_AVG_S, since the last positions before a lift are the thumb's least
+// steady.
+static float LK_COAST_S = 0.3f;
+static float LK_COAST_AVG_S = 0.03f;
+
 // The pad refreshes the thumb position only every 2nd-3rd report and repeats
-// it in between, so the wheel's speed is measured per new position: its travel
-// over the time since the previous new position, in notches per nominal report
+// it in between, so speeds are measured per new position: the travel over the
+// time since the previous new position, in px or notches per nominal report
 // (REPORT_US). Repeats are skipped; none for STILL_US means the thumb is
 // still. Taken per report, the repeats read as stops.
 #define LK_REPORT_US 4000.0f
@@ -693,6 +701,12 @@ static struct {
 // s_pointer.straight as the Guide shows it, eased
 static float s_meter;
 
+// the pointer's speed against 1:1
+static float pointerGain()
+{
+	return LK_PAD_FINE + (1 - LK_PAD_FINE) * s_pointer.straight;
+}
+
 // Pointer movement for the input's, (dx, dy): the thumb's on the pad and the
 // gyro's together. Straightness is how far the input got over the last window
 // of travel, against the window. Straight motion is 1:1 and closes the gap;
@@ -722,12 +736,72 @@ static void pointerStep(float dx, float dy, float *fx, float *fy)
 	// squared, so that jitter, which is never quite 0, still counts as fine
 	float w = fminf((nx * nx + ny * ny) / (window * window), 1.0f);
 	s_pointer.straight = w;
-	float k = LK_PAD_FINE + (1 - LK_PAD_FINE) * w;
+	float k = pointerGain();
 	float close = 1 - expf(-w * d / window);
 	*fx = dx * k + s_pointer.gapX * close;
 	*fy = dy * k + s_pointer.gapY * close;
 	s_pointer.gapX += dx - *fx;
 	s_pointer.gapY += dy - *fy;
+}
+
+// The cursor's coast after a lift
+static struct {
+	bool driving; // the thumb was, on the last report
+	// px per report: the thumb's while it drives, then the cursor's
+	float vx, vy;
+	float gyroX, gyroY; // the gyro's while the thumb drives
+	uint32_t sampleUs; // when the pad last gave a new position
+	float lever; // the brake: 1 off .. 0 a dead stop
+} s_coast;
+
+// moves a velocity toward (dx, dy) over the given number of reports
+static void averageVelocity(float *vx, float *vy, float dx, float dy,
+			    float reports)
+{
+	float a = 1 - expf(-reports * LK_REPORT_US * 1e-6f / LK_COAST_AVG_S);
+	*vx += (dx / reports - *vx) * a;
+	*vy += (dy / reports - *vy) * a;
+}
+
+// Keeps the velocity a lift would launch up to date: the thumb's per new
+// position (see LK_REPORT_US), the gyro's every report, since it reads anew.
+static void coastAim(float px, float py, float gx, float gy)
+{
+	averageVelocity(&s_coast.gyroX, &s_coast.gyroY, gx, gy, 1);
+	uint32_t now = micros(), dt = now - s_coast.sampleUs;
+	float reports = 1;
+	if (px || py) {
+		s_coast.sampleUs = now;
+		reports = fmaxf(dt / LK_REPORT_US, 1);
+	} else if (dt <= LK_STILL_US) {
+		return;
+	}
+	averageVelocity(&s_coast.vx, &s_coast.vy, px, py, reports);
+}
+
+// The thumb lifted: the cursor keeps its velocity, the gyro's part included,
+// or it would turn sharply.
+static void coastLaunch()
+{
+	float k = pointerGain();
+	s_coast.vx = (s_coast.vx + s_coast.gyroX) * k;
+	s_coast.vy = (s_coast.vy + s_coast.gyroY) * k;
+	s_coast.lever = s_pointer.straight;
+}
+
+// The lever starts at the straightness the thumb lifted with, so a straight
+// flick leaves with no friction and fine motion stops dead, and it closes by
+// itself. Closing at the same rate as it brakes is what makes the distance
+// come out as velocity x straightness x COAST_S.
+static void coastStep(float *fx, float *fy)
+{
+	if (s_coast.lever <= 0)
+		return;
+	float t = LK_REPORT_US * 1e-6f / LK_COAST_S;
+	float keep = expf(-(1 - s_coast.lever) / s_coast.lever * t);
+	s_coast.lever *= expf(-t);
+	*fx = s_coast.vx *= keep;
+	*fy = s_coast.vy *= keep;
 }
 
 // ---- output ----
@@ -876,6 +950,7 @@ static void releaseAll()
 	memset(s_pad, 0, sizeof s_pad);
 	memset(&s_gp, 0, sizeof s_gp);
 	memset(&s_pointer, 0, sizeof s_pointer);
+	memset(&s_coast, 0, sizeof s_coast);
 	s_prevBtn = 0;
 	s_layer = s_cand = LY_CTRL;
 	s_carryX = s_carryY = 0;
@@ -1426,18 +1501,31 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, int rdx, int rdy,
 	float px = (float)rdx / LK_PX_DIV, py = (float)-rdy / LK_PX_DIV;
 	float gx, gy;
 	gyroStep(in, driving, &gx, &gy);
-	if (driving)
+	if (driving) {
+		if (!s_coast.driving) {
+			memset(&s_coast, 0, sizeof s_coast);
+			s_coast.sampleUs = micros();
+		}
+		coastAim(px, py, gx, gy);
 		pointerStep(px + gx, py + gy, &fx, &fy);
-	else
+	} else {
+		if (s_coast.driving)
+			coastLaunch();
+		// a thumb on the pad for the keyboard stops it too
+		if (rTouch)
+			s_coast.lever = 0;
+		coastStep(&fx, &fy);
 		memset(&s_pointer, 0, sizeof s_pointer);
+	}
+	s_coast.driving = driving;
 	s_meter += (s_pointer.straight - s_meter) * LK_METER_EASE;
 	if (g_lkTrace && Serial.availableForWrite() > 60)
 		Serial.printf("R %lu %d %d %d %d %.1f %.1f\n",
 			      (unsigned long)now, rTouch ? 1 : 0, in.rpz,
 			      in.rpx, in.rpy, fx, fy);
-	// the ticks are the thumb's: none for the gyro's share
+	// the ticks are the thumb's and the coast's: none for the gyro's share
 	float pad = sqrtf(px * px + py * py), gyro = sqrtf(gx * gx + gy * gy);
-	float share = pad > 0 ? pad / (pad + gyro) : 0;
+	float share = !driving ? 1 : pad > 0 ? pad / (pad + gyro) : 0;
 	moveTick(sqrtf(fx * fx + fy * fy) * share, now);
 
 	fx += s_carryX;
@@ -1794,7 +1882,8 @@ static const struct {
 	TUNE_I(LK_ZONE_HYST),	  TUNE_I(LK_BUMP_DB),
 	TUNE_I(LK_BUMP_DUR),	  TUNE_I(LK_TRIG_ON),
 	TUNE_I(LK_TRIG_OFF),	  TUNE_F(LK_PAD_STRAIGHT),
-	TUNE_F(LK_PAD_FINE),	  TUNE_F(LK_LAUNCH_ALPHA),
+	TUNE_F(LK_PAD_FINE),	  TUNE_F(LK_COAST_S),
+	TUNE_F(LK_COAST_AVG_S),	  TUNE_F(LK_LAUNCH_ALPHA),
 	TUNE_F(LK_LIFT_GAIN),	  TUNE_F(LK_LIFT_MAX),
 	TUNE_F(LK_LIFT_DECAY),	  TUNE_F(LK_LIFT_HOLD_PX),
 	TUNE_F(LK_SCROLL_REV),	  TUNE_F(LK_SCROLL_R_IN),

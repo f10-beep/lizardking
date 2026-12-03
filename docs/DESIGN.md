@@ -167,8 +167,8 @@ can be held with the left hand while a thumb lifts to drive the cursor.
   keyboard, the pad and the gyro both move the pointer, as on the original
   Steam Controller. Their motion is added together before the pointer's
   precision (Cursor and scroll), so it steadies thumb and hand as one. The
-  pad covers big moves, the gyro fine aim; lifting the thumb pauses both, so
-  the aim ratchets. A game that wants WASD gets it from Steam Input on the
+  pad covers big moves, the gyro fine aim; lifting the thumb lets go of both,
+  so the aim ratchets; a turn still under way at the lift coasts on. A game that wants WASD gets it from Steam Input on the
   gamepad's left stick, and still takes our mouse.
 - No switch: the thumb on the pad is the switch.
 - Not tied to the right stick's touch, as many gyro setups are: that suits
@@ -459,8 +459,23 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   Everything goes by distance, not time, so the cursor never moves by itself.
   X only has to be well under half the pad, an ordinary swipe; 1/16 to 1/4
   of the width felt alike.
-- **No momentum yet:** the cursor stops when the thumb lifts, and nothing
-  guards the lift itself (docs/ROADMAP.md).
+- **Coasting.** A lifted thumb leaves the cursor its velocity, and a brake
+  stops it. The brake is a lever from no friction to a dead stop. It starts
+  at the straightness the thumb lifted with and closes by itself, so a
+  straight flick leaves with no friction at all and fine motion stops at
+  once, with no threshold between. With s the straightness at the lift:
+  - lever: L starts at s and fades as e^(−t/T), T = 0.3 s;
+  - friction: the velocity falls at the rate (1 − L)/L ÷ T.
+
+  The distance comes out as velocity × s × T, so T is the one number to
+  tune. A thumb back on the pad stops it.
+- **The velocity is the thumb's and the gyro's together,** times the
+  pointer's speed as the thumb lifts, averaged over about 30 ms. The thumb's
+  is measured per new pad position: the pad refreshes the position only
+  every 2nd–3rd report and repeats it in between, and taken per report the
+  repeats read as stops. After the lift the gyro no longer moves the cursor.
+- **Nothing guards the lift itself:** the thumb rolling off still moves the
+  cursor (docs/ROADMAP.md).
 - **Circular scroll (left pad):** one turn = 24 notches, clockwise scrolls
   down. Starting a scroll takes turning past a dead zone: a half turn at
   20% of the pad radius, shrinking to 0 at 65%, so a click near the center
@@ -515,6 +530,9 @@ What did not work, so it isn't tried again:
 - A direction average that fades with distance instead of the path's last X:
   shorter, but each stroke of a jitter counts as straight, so the cursor
   drifts as the gap is paid out.
+- A coast launched without the gyro's motion: the cursor turned sharply at
+  the lift. Fading the gyro out with the brake instead made it curve, which
+  looked just as uncommanded.
 - A fixed map with a slow center and fast edges: off-center moves bend.
 - Moving the cursor to the thumb's averaged position: it carries on forward
   for a moment after the thumb reverses.

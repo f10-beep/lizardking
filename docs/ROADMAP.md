@@ -27,9 +27,9 @@ Launch feature (in the first release): gyro aiming.
   gyro players among them, before release (`make tune` sets them live).
 - **Lift-off.** A thumb rolling off the right pad still moves the cursor a
   little, even when settled on a target (docs/DESIGN.md, Cursor and scroll).
-- **Pointer momentum.** A flick stops when the thumb lifts. Design it with
-  the lift-off, from the scroll wheel's coast: speed per new pad position,
-  and friction that falls smoothly with speed.
+- **Pointer feel.** Precision, coasting and the gyro flick are settled by one
+  person on one controller (docs/DESIGN.md, Cursor and scroll). Try them with
+  a wider group before release, the coast time above all (`LK_COAST_S`).
 - **Clicks.** Keep lowering the click threshold until it misfires.
 - **Keyboard.** Try the rim layout by feel and settle it: the pages, the
   letters the search placed, where the punctuation goes (unscored), the
