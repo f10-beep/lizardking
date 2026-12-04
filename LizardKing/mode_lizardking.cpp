@@ -43,11 +43,16 @@ static int LK_PX_DIV = 104;
 static float LK_PAD_STRAIGHT = 0.125f;
 static float LK_PAD_FINE = 0.25f;
 
-// A lifted thumb leaves the output its velocity, and a brake stops it: the
-// cursor (see pointerBrake) in velocity x straightness x COAST_S. The velocity
-// is averaged over about COAST_AVG_S, since the last positions before a lift
-// are the thumb's least steady.
-static float LK_COAST_S = 0.3f;
+// A lifted thumb leaves the output its velocity, averaged over about
+// COAST_AVG_S, since the last positions before a lift are the thumb's least
+// steady. A brake stops it (see coastKeep), taking `force` px/s off the speed
+// per second. Float eases it at speed, to 1 / (1 + floaty x speed in 1000 px/s):
+// the wheel has long pages to cross, the cursor only a screen.
+struct Brake {
+	float force, floaty;
+};
+static Brake LK_POINTER = { 5000, 0.1f };
+static Brake LK_WHEEL = { 3690, 0.2f };
 static float LK_COAST_AVG_S = 0.03f;
 
 // The pad refreshes the thumb position only every 2nd-3rd report and repeats
@@ -61,10 +66,6 @@ static float LK_COAST_AVG_S = 0.03f;
 // The left pad is a wheel: the thumb's travel round the pad's center turns it,
 // clockwise down, a notch per SCROLL_PX at the edge: 24 for a turn there.
 static float LK_SCROLL_PX = 82.0f;
-// The wheel's brake (see wheelBrake): BRAKE notches/s of speed lost per second
-// as it comes to a stop, half of that at FLOAT notches/s, and less the faster.
-static float LK_WHEEL_BRAKE = 45.0f;
-static float LK_WHEEL_FLOAT = 60.0f;
 // High-resolution wheel: once Windows sets the HID Resolution Multiplier,
 // wheel reports count 1/120 notch.
 #define LK_WHEEL_HIRES 120
@@ -720,37 +721,23 @@ static void coastAim(Motion &m, float px, float py, float gx, float gy)
 	averageVelocity(&m.vx, &m.vy, px, py, reports);
 }
 
-// A brake gives the share of its velocity that a coast keeps this report. Both
-// grip by the straightness the thumb lifted with, so a straight flick floats
-// and fine motion stops dead.
-
-// The pointer's lever closes by itself. Closing at the same rate as it brakes
-// is what makes the distance come out as velocity x straightness x COAST_S.
-static float pointerBrake(Motion &m)
-{
-	float t = LK_REPORT_US * 1e-6f / LK_COAST_S;
-	float keep = expf(-(1 - m.straight) / m.straight * t);
-	m.straight *= expf(-t);
-	return keep;
-}
-
-// The wheel's goes by speed: light while it is fast, harder as it slows, so a
-// hard flick floats and then stops quickly. It never lets go altogether, or
-// the fastest flicks would not stop.
-static float wheelBrake(Motion &m)
+// The share of its velocity that a coast keeps this report. The brake is lighter
+// the faster the output, but never lets go, or the fastest flicks would not stop.
+// It grips by the straightness the thumb lifted with, so fine motion stops dead.
+static float coastKeep(const Motion &m, const Brake &b)
 {
 	float dt = LK_REPORT_US * 1e-6f;
-	float v = fabsf(m.vx) / LK_SCROLL_PX / dt;
-	float lost =
-		LK_WHEEL_BRAKE / (1 + v / LK_WHEEL_FLOAT) / m.straight * dt;
-	return lost < v ? 1 - lost / v : 0;
+	float v = sqrtf(m.vx * m.vx + m.vy * m.vy) / dt;
+	float lost = b.force / (1 + b.floaty * v / 1000) * dt;
+	float hold = v * m.straight;
+	return lost < hold ? 1 - lost / hold : 0;
 }
 
 // A pad's output movement this report, from its thumb's movement (px, py) and
 // the gyro's (gx, gy) while the thumb drives it, and coasting after.
-static void driveStep(Motion &m, float (*brake)(Motion &), bool driving,
-		      bool touch, float px, float py, float gx, float gy,
-		      float *fx, float *fy)
+static void driveStep(Motion &m, const Brake &b, bool driving, bool touch,
+		      float px, float py, float gx, float gy, float *fx,
+		      float *fy)
 {
 	if (driving) {
 		if (!m.driving) {
@@ -769,7 +756,7 @@ static void driveStep(Motion &m, float (*brake)(Motion &), bool driving,
 		// a thumb on the pad for the keyboard stops it too
 		if (touch)
 			m.straight = 0;
-		float keep = m.straight > 0 ? brake(m) : 0;
+		float keep = coastKeep(m, b);
 		*fx = m.vx *= keep;
 		*fy = m.vy *= keep;
 	}
@@ -1249,7 +1236,7 @@ static int wheelStep(bool mouse, bool touch, uint32_t now)
 	float r = sqrtf(x * x + y * y), edge = r / 32767;
 	float round = r > 0 ? (x * pd.dy - y * pd.dx) / r / LK_PX_DIV : 0;
 	float f, none;
-	driveStep(s_wheel, wheelBrake, mouse && touch, touch,
+	driveStep(s_wheel, LK_WHEEL, mouse && touch, touch,
 		  round * 2 / (1 + edge * edge), 0, 0, 0, &f, &none);
 	moveTick(PAD_L, fabsf(f), now);
 
@@ -1357,7 +1344,7 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 	float py = (float)-s_pad[PAD_R].dy / LK_PX_DIV;
 	float gx, gy, fx, fy;
 	gyroStep(in, driving, &gx, &gy);
-	driveStep(s_pointer, pointerBrake, driving, rTouch, px, py, gx, gy, &fx,
+	driveStep(s_pointer, LK_POINTER, driving, rTouch, px, py, gx, gy, &fx,
 		  &fy);
 	s_meter +=
 		((driving ? s_pointer.straight : 0) - s_meter) * LK_METER_EASE;
@@ -1704,23 +1691,23 @@ static const struct {
 	int *i;
 	float shipped;
 } TUNABLES[] = {
-	TUNE_I(LK_SWITCH_MS),	  TUNE_I(LK_CLICK_ON),
-	TUNE_I(LK_CLICK_OFF),	  TUNE_I(LK_KEY_CLICK_ON),
-	TUNE_I(LK_KEY_CLICK_OFF), TUNE_I(LK_PX_DIV),
-	TUNE_I(LK_CLICK_ON_US),	  TUNE_I(LK_RELEASE_ON_US),
-	TUNE_I(LK_KEY_ON_US),	  TUNE_I(LK_KEY_RELEASE_ON_US),
-	TUNE_I(LK_TONE_HZ),	  TUNE_I(LK_TICK_DB),
-	TUNE_I(LK_TICK_DUR),	  TUNE_I(LK_KBD_ON_DB),
-	TUNE_I(LK_KBD_OFF_DB),	  TUNE_I(LK_KBD_DUR),
-	TUNE_I(LK_CORNER_DEG),	  TUNE_I(LK_CENTER),
-	TUNE_I(LK_ZONE_HYST),	  TUNE_I(LK_BUMP_DB),
-	TUNE_I(LK_BUMP_DUR),	  TUNE_I(LK_TRIG_ON),
-	TUNE_I(LK_TRIG_OFF),	  TUNE_F(LK_PAD_STRAIGHT),
-	TUNE_F(LK_PAD_FINE),	  TUNE_F(LK_COAST_S),
-	TUNE_F(LK_COAST_AVG_S),	  TUNE_F(LK_TICK_PX),
-	TUNE_F(LK_GYRO_SENS),	  TUNE_I(LK_GYRO_REST_RANGE),
-	TUNE_F(LK_SCROLL_PX),	  TUNE_F(LK_WHEEL_BRAKE),
-	TUNE_F(LK_WHEEL_FLOAT),
+	TUNE_I(LK_SWITCH_MS),	    TUNE_I(LK_CLICK_ON),
+	TUNE_I(LK_CLICK_OFF),	    TUNE_I(LK_KEY_CLICK_ON),
+	TUNE_I(LK_KEY_CLICK_OFF),   TUNE_I(LK_PX_DIV),
+	TUNE_I(LK_CLICK_ON_US),	    TUNE_I(LK_RELEASE_ON_US),
+	TUNE_I(LK_KEY_ON_US),	    TUNE_I(LK_KEY_RELEASE_ON_US),
+	TUNE_I(LK_TONE_HZ),	    TUNE_I(LK_TICK_DB),
+	TUNE_I(LK_TICK_DUR),	    TUNE_I(LK_KBD_ON_DB),
+	TUNE_I(LK_KBD_OFF_DB),	    TUNE_I(LK_KBD_DUR),
+	TUNE_I(LK_CORNER_DEG),	    TUNE_I(LK_CENTER),
+	TUNE_I(LK_ZONE_HYST),	    TUNE_I(LK_BUMP_DB),
+	TUNE_I(LK_BUMP_DUR),	    TUNE_I(LK_TRIG_ON),
+	TUNE_I(LK_TRIG_OFF),	    TUNE_F(LK_PAD_STRAIGHT),
+	TUNE_F(LK_PAD_FINE),	    TUNE_F(LK_POINTER.force),
+	TUNE_F(LK_POINTER.floaty),  TUNE_F(LK_WHEEL.force),
+	TUNE_F(LK_WHEEL.floaty),    TUNE_F(LK_COAST_AVG_S),
+	TUNE_F(LK_TICK_PX),	    TUNE_F(LK_GYRO_SENS),
+	TUNE_I(LK_GYRO_REST_RANGE), TUNE_F(LK_SCROLL_PX),
 };
 
 static bool devOverrides()

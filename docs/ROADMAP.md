@@ -31,8 +31,8 @@ Launch feature (in the first release): gyro aiming.
   runs out before the touch does (docs/DESIGN.md, Cursor and scroll).
 - **Pointer feel.** Precision, coasting and the gyro flick are settled by one
   person on one controller (docs/DESIGN.md, Cursor and scroll). Try them with
-  a wider group before release, the coast time above all (`LK_COAST_S`), and
-  the wheel's brake (`LK_WHEEL_BRAKE`, `LK_WHEEL_FLOAT`).
+  a wider group before release, the brakes above all (`LK_POINTER`,
+  `LK_WHEEL`).
 - **Clicks.** Keep lowering the click threshold until it misfires.
 - **Keyboard.** Try the rim layout by feel and settle it: the pages, the
   letters the search placed, where the punctuation goes (unscored), the

@@ -458,16 +458,18 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   Everything goes by distance, not time, so the cursor never moves by itself.
   X only has to be well under half the pad, an ordinary swipe; 1/16 to 1/4
   of the width felt alike.
-- **Coasting.** A lifted thumb leaves the cursor its velocity, and a brake
-  stops it. The brake is a lever from no friction to a dead stop. It starts
-  at the straightness the thumb lifted with and closes by itself, so a
-  straight flick leaves with no friction at all and fine motion stops at
-  once, with no threshold between. With s the straightness at the lift:
-  - lever: L starts at s and fades as e^(−t/T), T = 0.3 s;
-  - friction: the velocity falls at the rate (1 − L)/L ÷ T.
+- **Coasting.** A lifted thumb leaves the output its velocity, and a brake
+  stops it. Both pads have the same brake, each with its own two numbers. At
+  a speed of v thousand counts a second it takes off F / (1 + f·v) counts a
+  second, every second, divided by the straightness at the lift, so fine
+  motion stops at once, with no threshold between:
+  - the cursor: F = 5,000, f = 0.1. It has only a screen to cross;
+  - the wheel: F = 3,690, f = 0.2, so that a hard flick crosses pages. A notch
+    is 82 counts.
 
-  The distance comes out as velocity × s × T, so T is the one number to
-  tune. A thumb back on the pad stops it.
+  f is the float: the brake is light at speed and grips harder as it slows.
+  The distance grows faster than the square of the speed, so light flicks
+  stay short and hard ones go far. A thumb back on the pad stops it.
 - **The velocity is the thumb's and the gyro's together,** times the
   pointer's speed as the thumb lifts, averaged over about 30 ms. The thumb's
   is measured per new pad position: the pad refreshes the position only
@@ -478,7 +480,7 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   quarter speed, and hardly coasts. What is left is small
   (docs/ROADMAP.md).
 - **The left pad is a wheel,** and works like the right pad: the same
-  straightness, precision, gap and launch, in the same code, on one input
+  straightness, precision, gap and coasting, in the same code, on one input
   instead of two. The input is how far the thumb travels round the pad's
   center, so going on round is straight motion, and a tap or a wobble is fine
   motion. Clockwise scrolls down.
@@ -492,13 +494,6 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   center, as by distance. One smooth curve, with no zones and nothing to
   tune.
 - **Ticks:** both pads tick once per 24 counts of their output.
-- **The wheel's brake goes by its speed,** not by time since the lift as the
-  pointer's does: light while it is fast, harder as it slows. A hard flick
-  floats and then stops quickly, and the distance grows faster than the
-  speed, so light flicks stay short and hard ones cross pages. At v notches/s
-  it loses 45 / (1 + v/60) notches/s each second, over the straightness at the
-  lift, so fine motion still stops dead. A straight line down to no braking
-  at all would never stop the fastest flicks.
 - **Wheel reports** go out on every 2nd input report at most, 125 a second, or
   sooner when one is full: some apps stutter on one every 4 ms, and a 120 Hz
   screen shows no more. Nothing is lost, only sent in larger steps. At one
@@ -550,6 +545,11 @@ What did not work, so it isn't tried again:
   for the last 16 ms or more of a touch, so it is never falling at the lift
   and nothing is undone. Counting only rises instead pulls light swipes,
   which read 0 throughout, back by hundreds of counts.
+- A brake that goes by the time since the lift: every flick took as long to
+  slow, so the distance only grew in step with the speed. Light flicks ran on
+  while hard ones fell short, most of all on the wheel.
+- A brake that eases in a straight line down to nothing at some speed (worked
+  out, never built): a flick faster than that would not stop.
 - A fixed map with a slow center and fast edges: off-center moves bend.
 - Moving the cursor to the thumb's averaged position: it carries on forward
   for a moment after the thumb reverses.
