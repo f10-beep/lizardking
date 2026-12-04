@@ -474,8 +474,10 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   is measured per new pad position: the pad refreshes the position only
   every 2nd–3rd report and repeats it in between, and taken per report the
   repeats read as stops. After the lift the gyro no longer moves the cursor.
-- **Nothing guards the lift itself:** the thumb rolling off still moves the
-  cursor (docs/ROADMAP.md).
+- **No separate guard for the lift:** precision and the brake soften it.
+  After fine motion the thumb rolling off moves the cursor at about a
+  quarter speed, and hardly coasts. What is left is small
+  (docs/ROADMAP.md).
 - **Circular scroll (left pad):** one turn = 24 notches, clockwise scrolls
   down. Starting a scroll takes turning past a dead zone: a half turn at
   20% of the pad radius, shrinking to 0 at 65%, so a click near the center
@@ -533,6 +535,11 @@ What did not work, so it isn't tried again:
 - A coast launched without the gyro's motion: the cursor turned sharply at
   the lift. Fading the gyro out with the brake instead made it curve, which
   looked just as uncommanded.
+- Going back, on a lift, to where the thumb was when its pressure last
+  wasn't falling (worked out on recordings, never built): pressure reads 0
+  for the last 16 ms or more of a touch, so it is never falling at the lift
+  and nothing is undone. Counting only rises instead pulls light swipes,
+  which read 0 throughout, back by hundreds of counts.
 - A fixed map with a slow center and fast edges: off-center moves bend.
 - Moving the cursor to the thumb's averaged position: it carries on forward
   for a moment after the thumb reverses.
