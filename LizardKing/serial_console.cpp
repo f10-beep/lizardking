@@ -56,11 +56,6 @@ static void tildeCommand(const char *a)
 	case 'm':
 		lkDumpKeymap();
 		return;
-	case 'w':
-		g_lkScrollTrace = !g_lkScrollTrace;
-		Serial.printf("# scroll trace %s\n",
-			      g_lkScrollTrace ? "ON" : "off");
-		return;
 	case 'y':
 		g_lkGyroTrace = !g_lkGyroTrace;
 		Serial.printf("# gyro trace %s\n",
@@ -108,7 +103,7 @@ static void tildeCommand(const char *a)
 		u16(v[1]);
 		break;
 	default:
-		Serial.println("# ~p/~c/~t/~s/~k/~r/~m/~K/~T/~w/~g/~h/~b");
+		Serial.println("# ~p/~c/~t/~s/~k/~r/~m/~K/~T/~g/~h/~b");
 		return;
 	}
 	bool ok = relayEnqueue(rid, p, n, kind != 'k', 0xFF);

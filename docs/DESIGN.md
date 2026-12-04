@@ -477,34 +477,21 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   After fine motion the thumb rolling off moves the cursor at about a
   quarter speed, and hardly coasts. What is left is small
   (docs/ROADMAP.md).
-- **Circular scroll (left pad):** one turn = 24 notches, clockwise scrolls
-  down. Starting a scroll takes turning past a dead zone: a half turn at
-  20% of the pad radius, shrinking to 0 at 65%, so a click near the center
-  never starts one and the outer ring starts at once. Until it starts, the
-  wheel follows the thumb, so a scroll begins where the thumb reaches the
-  outer ring rather than replaying the way out from the center. Once
-  started, the scroll follows the thumb anywhere, inward too, until it
-  lifts; only the innermost 10%, where the angle is noise, pauses it.
-  While scrolling, the wheel trails the thumb within 0.07 rad (4°, about
-  ¼ notch) of play either way, like backlash: turning on, fast or slow,
-  moves it 1:1, while a wobble inside the window doesn't register. A texture tick (−24 dB) every ⅔ notch (36 per turn).
-- **Wheel reports at most every 16 ms:** fast scrolling goes out as fewer,
-  larger steps rather than a report every 4 ms, which some apps stutter
-  on. A step too big for one report, or what is left when the wheel
-  stops, goes out at once.
-- **Scroll momentum:** while the thumb turns the wheel, its speed is measured per new pad position over the
-  real time since the previous one (repeated positions aren't stops; 16 ms
-  without one is) and smoothed (×0.35 per sample, less while the pressure
-  falls as the thumb rolls off). A single reading over 3× the current
-  speed is capped. Lifting lets the wheel coast at that speed, with a
-  friction that falls smoothly with speed, no threshold: ×0.96 per report
-  when slow, ×0.999 when fast, half way at 0.03 notches per report, less a
-  constant 0.0001 that ends it. A slow lift barely carries on (0.8 notch
-  from 0.03, 8 from 0.1); a flick coasts (40 notches from 0.2, 90 from
-  0.3, 225 over about 4 s from 0.5) and eases to a stop as the grip takes
-  hold. A steeper curve made the hand-over from glide to grip feel abrupt;
-  less friction than this (a medium lift coasting 16 notches) felt too
-  loose. A thumb back on the left pad catches it.
+- **The left pad is a wheel,** and works like the right pad: the same
+  straightness, precision and gap, on one input instead of two. The input
+  is how far the thumb travels round the pad's center, so going on round is
+  straight motion, and a tap or a wobble is fine motion. Clockwise scrolls
+  down.
+- **Round the center by distance, not by angle.** By angle, the slightest
+  move near the center is a big turn, which takes dead zones to hide. By
+  distance alone, small circles feel disconnected, since a real wheel spins
+  faster the closer in it is turned. So the distance counts for more toward
+  the center: × 2 / (1 + r²), with r from 0 at the center to 1 at the edge.
+  A turn is then 24 notches × 2r / (1 + r²): 24 at the edge, hardly fewer in
+  the outer third, as if by angle; 19 at half way; and fading out at the
+  center, as by distance. One smooth curve, with no zones and nothing to
+  tune.
+- **Ticks:** both pads tick once per 24 counts of their output.
 - **Smooth scrolling:** the mouse exposes the HID Resolution Multiplier
   (1..120), so Windows reads the wheel in 1/120 notches. Windows sets the
   multiplier again on every reconnect, hibernate included, so the puck keeps
@@ -594,7 +581,6 @@ What did not work, so it isn't tried again:
 | `~k setting value` | SET_SETTINGS_VALUES |
 | `~r` | toggles a one-line-per-report trace of the pointer: `R ms touch pressure x y dx dy`, the pad's raw position and the pointer's movement |
 | `~y` | toggles a trace of the IMU: `Y us gx gy gz ax ay az` per fresh report, raw |
-| `~w` | toggles a trace of the scroll wheel: `W` per report, and `WS units hires=0/1` per wheel report sent (1/120 notches while the host enabled the multiplier) |
 | `~m` | dumps the keyboard key table (`KM` lines) |
 | `~K pad zone k0..k7` | replaces a key table page, in hex as `KM` prints it, until reboot |
 | `~T [name [value]]` | lists the feel constants, or shows or sets one by its source name, until reboot |

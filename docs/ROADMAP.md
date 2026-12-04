@@ -32,9 +32,11 @@ Launch feature (in the first release): gyro aiming.
 - **Pointer feel.** Precision, coasting and the gyro flick are settled by one
   person on one controller (docs/DESIGN.md, Cursor and scroll). Try them with
   a wider group before release, the coast time above all (`LK_COAST_S`).
-- **Scroll pad.** Rebuild it the way the pointer was, sharing its algorithms
-  wherever that makes sense (docs/DESIGN.md, Cursor and scroll). It isn't
-  bad as it is; the point is that both pads feel and work alike.
+- **Scroll pad.** It runs on the pointer's code now (docs/DESIGN.md, Cursor
+  and scroll). Still to do, one at a time: coasting with the pointer's brake,
+  then how far a hard flick should go; and a limit on how often wheel reports
+  go out, for the apps' sake, not the feel: the old wheel sent one per 16 ms
+  at most, as some apps stutter on one every 4 ms.
 - **Clicks.** Keep lowering the click threshold until it misfires.
 - **Keyboard.** Try the rim layout by feel and settle it: the pages, the
   letters the search placed, where the punctuation goes (unscored), the

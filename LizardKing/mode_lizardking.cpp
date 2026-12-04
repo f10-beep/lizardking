@@ -36,7 +36,7 @@ static int LK_KEY_CLICK_OFF = 1700;
 // Steam Input's desktop default
 static int LK_PX_DIV = 104;
 
-// The pointer (see pointerStep) is 1:1 while its input moves straight and
+// Both pads' output (see motionStep) is 1:1 while the input moves straight and
 // PAD_FINE of that while it gets nowhere, judged over a window of travel:
 // PAD_STRAIGHT, a share of the pad's width. It has to be well under half the
 // pad, the length of an ordinary swipe, or a swipe never gets to 1:1.
@@ -53,65 +53,15 @@ static float LK_COAST_AVG_S = 0.03f;
 
 // The pad refreshes the thumb position only every 2nd-3rd report and repeats
 // it in between, so speeds are measured per new position: the travel over the
-// time since the previous new position, in px or notches per nominal report
+// time since the previous new position, in px per nominal report
 // (REPORT_US). Repeats are skipped; none for STILL_US means the thumb is
 // still. Taken per report, the repeats read as stops.
 #define LK_REPORT_US 4000.0f
 #define LK_STILL_US 16000u
 
-// smoothing of the wheel's speed, which it keeps when the thumb lifts
-static float LK_LAUNCH_ALPHA = 0.35f;
-
-// A thumb rolling off drops pressure fast. Each pad count per report of drop
-// opens LIFT_GAIN of lift (up to LIFT_MAX), shrinking by LIFT_DECAY per report.
-// The wheel's launch velocity updates more slowly the wider it is (half as
-// fast at LIFT_HOLD_PX), so a flick ending in a lift keeps its launch and a
-// settled lift has none.
-static float LK_LIFT_GAIN = 0.1f;
-static float LK_LIFT_MAX = 40.0f;
-static float LK_LIFT_DECAY = 0.8f;
-static float LK_LIFT_HOLD_PX = 2.0f;
-
-// Circular scrolling on the left pad: one turn is SCROLL_REV notches,
-// clockwise scrolls down. Starting a scroll needs the thumb to turn past a
-// dead zone that shrinks from a half turn at radius SCROLL_R_IN (fraction of
-// the pad) to 0 at SCROLL_R_OUT: near the center a tiny move swings the
-// angle wildly, so a click there never starts one, while the outer ring
-// starts at once. Once started it follows the thumb anywhere but the very
-// center (SCROLL_R_HOLD) until the thumb lifts.
-static float LK_SCROLL_REV = 24.0f;
-static float LK_SCROLL_R_IN = 0.2f;
-static float LK_SCROLL_R_OUT = 0.65f;
-// Scroll momentum, like a free-spinning wheel: while the thumb turns the
-// wheel its speed is kept up to date (see wheelSpeed), and lifting the thumb
-// lets the wheel keep turning at that speed. Its friction falls smoothly with
-// speed, with no threshold: the speed is kept ×SCROLL_GRIP per report when slow
-// and ×SCROLL_DECAY when fast, half way at SCROLL_GRIP_V, less a constant
-// SCROLL_DRAG that ends it. A slow lift stops almost at once; a fast one
-// coasts, and as it slows the grip takes hold and it settles. A thumb back on
-// the left pad catches it. A single reading more than SCROLL_OUTLIER times the
-// current speed, plus SCROLL_CAP notches per report (a junk position at the
-// pad's edge), is capped.
-static float LK_SCROLL_OUTLIER = 3.0f;
-static float LK_SCROLL_CAP = 0.12f;
-// Wheel reports at most every WHEEL_GAP_MS: fast scrolling goes out as fewer,
-// larger steps instead of a report every 4 ms, which some apps stutter on.
-// Slow scrolling looks the same (it never needs more often than this).
-#define LK_WHEEL_GAP_MS 16
-// Once a scroll is under way the thumb may drift inward without stopping it;
-// only this close to the center, where the angle is noise, does it pause.
-static float LK_SCROLL_R_HOLD = 0.1f;
-// While scrolling, the wheel trails the thumb within SCROLL_PLAY radians
-// either way, like backlash: turning on, fast or slow, moves it 1:1, while a
-// wobble inside the window doesn't move it.
-static float LK_SCROLL_PLAY = 0.07f;
-static float LK_SCROLL_GRIP = 0.96f;
-static float LK_SCROLL_DECAY = 0.999f;
-static float LK_SCROLL_GRIP_V = 0.03f;
-static float LK_SCROLL_DRAG = 0.0001f;
-// a scroll texture tick every SCROLL_TICK notches, turning or coasting, fine
-// to match the high-resolution wheel
-static float LK_SCROLL_TICK = (2.0f / 3.0f);
+// The left pad is a wheel: the thumb's travel round the pad's center turns it,
+// clockwise down, a notch per SCROLL_PX at the edge: 24 for a turn there.
+static float LK_SCROLL_PX = 82.0f;
 // High-resolution wheel: once Windows sets the HID Resolution Multiplier,
 // wheel reports count 1/120 notch.
 #define LK_WHEEL_HIRES 120
@@ -340,6 +290,9 @@ struct Pad {
 	bool on; // touched last report
 	bool click;
 	int16_t x, y;
+	int dx, dy; // travel since the last report, see padMove
+	float tickDist; // travel since the last tick, see moveTick
+	uint32_t tickMs;
 	uint8_t kst; // KS_* typing state of this pad's click
 	uint8_t key; // HID key held, 0 = none
 	uint8_t keyZone; // zone the held key was typed in
@@ -375,9 +328,7 @@ static GamepadOut s_gp;
 static uint8_t s_sentMBtn, s_sentMod, s_sentKeys[6];
 static uint16_t s_sentMedia;
 static uint8_t s_sentSystem;
-static float s_carryX, s_carryY;
-static float s_tickDist;
-static uint32_t s_tickMs;
+static float s_carryX, s_carryY, s_carryW;
 // the Guide button (see guideButton); the puck owns the key map switches
 // and the Guide follows the "KT" line
 // key map: 0 off, 1 large, 2 small
@@ -385,24 +336,6 @@ static uint8_t s_keymapSize = 1;
 static bool s_keymapLow = true;
 static uint32_t s_guideTapUntil, s_bumpAgainAt, s_statusMs;
 
-// circular scroll on the left pad
-static struct {
-	bool on;
-	bool engaged; // scrolling since the thumb landed
-	float anchor; // angle where the wheel last moved, radians
-	float notches; // wheel travel not yet sent, notches
-	float tick; // travel since the last notch tick
-	float vel; // the wheel's speed while turned, notches per report
-	uint32_t sampleUs; // when the pad last gave a new position
-	int16_t prevP; // pad pressure on the previous report
-	float liftR; // the thumb rolling off, see LK_LIFT_GAIN
-	float glide; // momentum after a lift, notches per report
-	uint32_t sentMs; // when the last wheel report went out
-	bool wasActive; // scrolling on the previous report
-} s_scroll;
-
-// serial console '~w': one line per report while scrolling or coasting
-bool g_lkScrollTrace;
 bool g_lkGyroTrace;
 
 static bool bondAlive(int slot, unsigned long now)
@@ -636,9 +569,19 @@ static uint8_t padZone(const Pad &p, bool touch, int16_t x, int16_t y)
 
 // ---- helpers ----
 
-static int clampI8(float v)
+// what a report can send of v and the remainders so far; the rest is carried
+static int wholeSteps(float &carry, float v)
 {
-	return v > 127 ? 127 : v < -127 ? -127 : (int)v;
+	carry += v;
+	int n = (int)fmaxf(-127, fminf(carry, 127));
+	carry -= n;
+	return n;
+}
+
+// what the host counts as a notch
+static float wheelUnits()
+{
+	return s_wheelHiRes ? LK_WHEEL_HIRES : 1;
 }
 
 static bool stickActive(int16_t x, int16_t y)
@@ -660,18 +603,15 @@ static bool analogPasses(uint8_t ch, bool active)
 	return s_an[ch] == AN_OWNED;
 }
 
-// Pad travel since last report, in pad counts; 0 on the first touched report.
-static void padDelta(Pad &p, bool touch, int16_t x, int16_t y, int *dx, int *dy)
+// The thumb's position and its travel since the last report, in pad counts; no
+// travel on the first touched report.
+static void padMove(Pad &p, bool touch, int16_t x, int16_t y)
 {
-	*dx = *dy = 0;
-	if (touch && p.on) {
-		int ddx = x - p.x, ddy = y - p.y;
-		if (ddx <= LK_MAX_DELTA && ddx >= -LK_MAX_DELTA &&
-		    ddy <= LK_MAX_DELTA && ddy >= -LK_MAX_DELTA) {
-			*dx = ddx;
-			*dy = ddy;
-		}
-	}
+	p.dx = x - p.x;
+	p.dy = y - p.y;
+	if (!touch || !p.on || abs(p.dx) > LK_MAX_DELTA ||
+	    abs(p.dy) > LK_MAX_DELTA)
+		p.dx = p.dy = 0;
 	p.on = touch;
 	p.x = x;
 	p.y = y;
@@ -684,31 +624,33 @@ static void padDelta(Pad &p, bool touch, int16_t x, int16_t y, int *dx, int *dy)
 #define PATH_N 32
 // per report: the meter follows within about 50 ms
 #define LK_METER_EASE 0.08f
-static struct {
+struct Motion {
 	float x[PATH_N], y[PATH_N];
 	int at;
 	float since; // travel since the newest point
 	float px, py;
-	float gapX, gapY; // from the cursor to where 1:1 would have it
+	float gapX, gapY; // from the output to where 1:1 would have it
 	float straight; // 0 getting nowhere .. 1 straight
-} s_pointer;
+};
+static Motion s_pointer, s_wheel;
 
 // s_pointer.straight as the Guide shows it, eased
 static float s_meter;
 
-// the pointer's speed against 1:1
-static float pointerGain()
+// the output's speed against 1:1
+static float motionGain(const Motion &m)
 {
-	return LK_PAD_FINE + (1 - LK_PAD_FINE) * s_pointer.straight;
+	return LK_PAD_FINE + (1 - LK_PAD_FINE) * m.straight;
 }
 
-// Pointer movement for the input's, (dx, dy): the thumb's on the pad and the
-// gyro's together. Straightness is how far the input got over the last window
-// of travel, against the window. Straight motion is 1:1 and closes the gap;
-// motion that gets nowhere is fine motion and leaves the gap alone.
-// Everything goes by distance, not time, so the cursor never moves by itself.
-// A touch starts with the window all at one point, so it starts fine.
-static void pointerStep(float dx, float dy, float *fx, float *fy)
+// Output movement for the input's, (dx, dy): the thumb's and the gyro's
+// together for the pointer, the thumb's round the pad for the wheel.
+// Straightness is how far the input got over the last window of travel,
+// against the window. Straight motion is 1:1 and closes the gap; motion that
+// gets nowhere is fine motion and leaves the gap alone. Everything goes by
+// distance, not time, so the output never moves by itself. A touch starts with
+// the window all at one point, so it starts fine.
+static void motionStep(Motion &m, float dx, float dy, float *fx, float *fy)
 {
 	*fx = *fy = 0;
 	float d = sqrtf(dx * dx + dy * dy);
@@ -716,27 +658,27 @@ static void pointerStep(float dx, float dy, float *fx, float *fy)
 		return;
 	float window = fmaxf(LK_PAD_STRAIGHT * 65534.0f / LK_PX_DIV, 1.0f);
 	float seg = window / PATH_N;
-	float t = seg - s_pointer.since;
+	float t = seg - m.since;
 	for (; t <= d; t += seg) {
-		s_pointer.x[s_pointer.at] = s_pointer.px + dx * t / d;
-		s_pointer.y[s_pointer.at] = s_pointer.py + dy * t / d;
-		s_pointer.at = (s_pointer.at + 1) % PATH_N;
+		m.x[m.at] = m.px + dx * t / d;
+		m.y[m.at] = m.py + dy * t / d;
+		m.at = (m.at + 1) % PATH_N;
 	}
-	s_pointer.since = d - (t - seg);
-	s_pointer.px += dx;
-	s_pointer.py += dy;
+	m.since = d - (t - seg);
+	m.px += dx;
+	m.py += dy;
 
-	float nx = s_pointer.px - s_pointer.x[s_pointer.at];
-	float ny = s_pointer.py - s_pointer.y[s_pointer.at];
+	float nx = m.px - m.x[m.at];
+	float ny = m.py - m.y[m.at];
 	// squared, so that jitter, which is never quite 0, still counts as fine
 	float w = fminf((nx * nx + ny * ny) / (window * window), 1.0f);
-	s_pointer.straight = w;
-	float k = pointerGain();
+	m.straight = w;
+	float k = motionGain(m);
 	float close = 1 - expf(-w * d / window);
-	*fx = dx * k + s_pointer.gapX * close;
-	*fy = dy * k + s_pointer.gapY * close;
-	s_pointer.gapX += dx - *fx;
-	s_pointer.gapY += dy - *fy;
+	*fx = dx * k + m.gapX * close;
+	*fy = dy * k + m.gapY * close;
+	m.gapX += dx - *fx;
+	m.gapY += dy - *fy;
 }
 
 // The cursor's coast after a lift
@@ -778,7 +720,7 @@ static void coastAim(float px, float py, float gx, float gy)
 // or it would turn sharply.
 static void coastLaunch()
 {
-	float k = pointerGain();
+	float k = motionGain(s_pointer);
 	s_coast.vx = (s_coast.vx + s_coast.gyroX) * k;
 	s_coast.vy = (s_coast.vy + s_coast.gyroY) * k;
 	s_coast.lever = s_pointer.straight;
@@ -918,15 +860,16 @@ static void hapticTick(uint8_t side)
 	hapticTone(side, LK_TICK_DB, LK_TICK_DUR);
 }
 
-// one faint tick per LK_TICK_PX of cursor travel, touching or gliding
-static void moveTick(float px, uint32_t now)
+// one faint tick per LK_TICK_PX of a pad's output, touching or coasting
+static void moveTick(int pad, float px, uint32_t now)
 {
-	s_tickDist += px;
-	if (s_tickDist < LK_TICK_PX || now - s_tickMs < LK_TICK_MIN_MS)
+	Pad &pd = s_pad[pad];
+	pd.tickDist += px;
+	if (pd.tickDist < LK_TICK_PX || now - pd.tickMs < LK_TICK_MIN_MS)
 		return;
-	s_tickDist = 0;
-	s_tickMs = now;
-	hapticTick(TONE_SIDE[PAD_R]);
+	pd.tickDist = 0;
+	pd.tickMs = now;
+	hapticTick(TONE_SIDE[pad]);
 }
 
 static void releaseAll()
@@ -945,11 +888,11 @@ static void releaseAll()
 	memset(s_pad, 0, sizeof s_pad);
 	memset(&s_gp, 0, sizeof s_gp);
 	memset(&s_pointer, 0, sizeof s_pointer);
+	memset(&s_wheel, 0, sizeof s_wheel);
 	memset(&s_coast, 0, sizeof s_coast);
 	s_prevBtn = 0;
 	s_layer = s_cand = LY_CTRL;
-	s_carryX = s_carryY = 0;
-	memset(&s_scroll, 0, sizeof s_scroll);
+	s_carryX = s_carryY = s_carryW = 0;
 }
 
 // The controller's pad-click and trigger-click bits replaced by threshold
@@ -1259,161 +1202,34 @@ static void keyboardStep()
 	sendKeyboard(mod, keys);
 }
 
-// angle difference folded into (-pi, pi]
-static float wrapAngle(float d)
+// The wheel's report value, from the left pad
+static int wheelStep(bool driving, uint32_t now)
 {
-	const float turn = 2.0f * (float)M_PI;
-	while (d > (float)M_PI)
-		d -= turn;
-	while (d <= -(float)M_PI)
-		d += turn;
-	return d;
-}
-
-// Wheel travel this report, in notches, from the left pad's angle (see
-// LK_SCROLL_REV).
-static float circularScroll(bool touch, int16_t x, int16_t y)
-{
-	float r = sqrtf((float)x * x + (float)y * y) / 32767.0f;
-	float a = atan2f((float)y, (float)x);
-	if (!touch || !s_scroll.on) {
-		s_scroll.on = touch;
-		s_scroll.engaged = false;
-		s_scroll.anchor = a;
+	if (!driving) {
+		memset(&s_wheel, 0, sizeof s_wheel);
 		return 0;
 	}
-	float d = wrapAngle(a - s_scroll.anchor);
-	float dz = LK_SCROLL_PLAY;
-	if (s_scroll.engaged) {
-		if (r < LK_SCROLL_R_HOLD) {
-			s_scroll.anchor = a;
-			return 0;
-		}
-		if (fabsf(d) <= dz)
-			return 0;
-	} else {
-		// The dead zone only decides whether a scroll starts, so a
-		// click near the center never turns into one. Until then the
-		// wheel follows the thumb, so the scroll starts where it enters
-		// the outer ring instead of replaying the way out from the
-		// center.
-		float t = (r - LK_SCROLL_R_IN) /
-			  (LK_SCROLL_R_OUT - LK_SCROLL_R_IN);
-		t = t < 0 ? 0 : t > 1 ? 1 : t;
-		dz = (float)M_PI * (1.0f - t) * (1.0f - t);
-		if (fabsf(d) <= dz) {
-			s_scroll.anchor = a;
-			return 0;
-		}
-		s_scroll.engaged = true;
-	}
-	// The wheel (the anchor) trails the thumb at the edge of the play, so
-	// it stays within one turn and the next difference wraps right.
-	s_scroll.anchor = wrapAngle(a - copysignf(LK_SCROLL_PLAY, d));
-	d -= copysignf(dz, d);
-	// counter-clockwise (angle up) scrolls up, like turning a wheel away
-	return d * LK_SCROLL_REV / (2.0f * (float)M_PI);
-}
-
-// Wheel report value this report: circular scroll with a texture tick every
-// LK_SCROLL_TICK notches, in 1/120 notches once the host enabled them.
-// The wheel's speed while the thumb turns it: measured per new pad position
-// over the real time since the previous one (the pad repeats positions; none
-// for STILL_US means the thumb is still), and smoothed by LAUNCH_ALPHA -- less
-// while the pressure falls as the thumb rolls off (see LK_LIFT_GAIN), so the
-// lift's wobble doesn't decide the coast.
-static void wheelSpeed(float n, int16_t p)
-{
-	uint32_t now = micros();
-	int drop = s_scroll.prevP - p;
-	s_scroll.prevP = p;
-	float lr = drop > 0 ? drop * LK_LIFT_GAIN : 0.0f;
-	s_scroll.liftR *= LK_LIFT_DECAY;
-	if (lr > s_scroll.liftR)
-		s_scroll.liftR = lr < LK_LIFT_MAX ? lr : LK_LIFT_MAX;
-	uint32_t dt = now - s_scroll.sampleUs;
-	float v;
-	if (n != 0) {
-		s_scroll.sampleUs = now;
-		float reports = dt / LK_REPORT_US;
-		v = n / (reports > 1 ? reports : 1);
-		float cap =
-			fabsf(s_scroll.vel) * LK_SCROLL_OUTLIER + LK_SCROLL_CAP;
-		v = v > cap ? cap : v < -cap ? -cap : v;
-	} else if (dt > LK_STILL_US) {
-		v = 0;
-	} else {
-		return;
-	}
-	float a = LK_LAUNCH_ALPHA * LK_LIFT_HOLD_PX /
-		  (LK_LIFT_HOLD_PX + s_scroll.liftR);
-	s_scroll.vel += (v - s_scroll.vel) * a;
-}
-
-static int wheelStep(bool active, bool lTouch, int16_t x, int16_t y, int16_t p,
-		     uint32_t now)
-{
-	float n = circularScroll(active, x, y);
-	if (active) {
-		if (!s_scroll.wasActive) {
-			s_scroll.vel = s_scroll.liftR = 0;
-			s_scroll.sampleUs = micros();
-			s_scroll.prevP = p;
-		}
-		wheelSpeed(n, p);
-		s_scroll.glide = 0;
-	} else {
-		if (s_scroll.wasActive)
-			s_scroll.glide = s_scroll.vel;
-		if (lTouch)
-			s_scroll.glide = 0;
-		n = s_scroll.glide;
-		float q = n / LK_SCROLL_GRIP_V;
-		float k = LK_SCROLL_DECAY -
-			  (LK_SCROLL_DECAY - LK_SCROLL_GRIP) / (1 + q * q);
-		float sp = fabsf(n) * k - LK_SCROLL_DRAG;
-		s_scroll.glide = sp > 0 ? copysignf(sp, n) : 0;
-	}
-	if (g_lkScrollTrace && (active || s_scroll.wasActive || n != 0) &&
-	    Serial.availableForWrite() > 48)
-		Serial.printf("W %lu %d %.2f %.3f %.3f %d\n",
-			      (unsigned long)now, active ? 1 : 0,
-			      sqrtf((float)x * x + (float)y * y) / 32767.0f, n,
-			      active ? s_scroll.vel : s_scroll.glide, p);
-	s_scroll.wasActive = active;
-	bool stopped = !active && n == 0;
-	if (stopped)
-		s_scroll.tick = 0;
-	s_scroll.notches += n;
-	s_scroll.tick += fabsf(n);
-	if (s_scroll.tick >= LK_SCROLL_TICK) {
-		s_scroll.tick -= LK_SCROLL_TICK;
-		hapticTick(TONE_SIDE[PAD_L]);
-	}
-	float per = s_wheelHiRes ? LK_WHEEL_HIRES : 1;
-	float pending = s_scroll.notches * per;
-	// a stopped wheel sends what is left at once, and a step too big for
-	// one report goes early, so batching never makes the wheel lag
-	bool due = stopped || fabsf(pending) >= 127 ||
-		   now - s_scroll.sentMs >= LK_WHEEL_GAP_MS;
-	if (!due)
-		return 0;
-	int wheel = clampI8(pending);
-	if (wheel)
-		s_scroll.sentMs = now;
-	if (g_lkScrollTrace && wheel && Serial.availableForWrite() > 24)
-		Serial.printf("WS %d hires=%d\n", wheel, s_wheelHiRes ? 1 : 0);
-	s_scroll.notches -= wheel / per;
-	if (stopped && !wheel)
-		s_scroll.notches = 0;
-	return wheel;
+	// The part of the move that goes round the center, as a distance: an
+	// angle would make a twitch at the center a whole turn. Taken from the
+	// middle of the move, it is never longer than the move itself. It counts
+	// for more toward the center, as on a real wheel, but only up to twice
+	// the edge's: smoothly, so that no place on the pad feels like a border.
+	const Pad &pd = s_pad[PAD_L];
+	float x = pd.x - pd.dx / 2.0f, y = pd.y - pd.dy / 2.0f;
+	float r = sqrtf(x * x + y * y), edge = r / 32767;
+	float round = r > 0 ? (x * pd.dy - y * pd.dx) / r / LK_PX_DIV : 0;
+	float f, none;
+	motionStep(s_wheel, round * 2 / (1 + edge * edge), 0, &f, &none);
+	moveTick(PAD_L, fabsf(f), now);
+	// counter-clockwise scrolls up, like turning a wheel away
+	return wholeSteps(s_carryW, f * wheelUnits() / LK_SCROLL_PX);
 }
 
 // ---- gyro aiming ----
 
 // raw gyro counts per degree per second (the +-2000 deg/s range)
 #define LK_GYRO_PER_DPS 16.4f
-// cursor counts per degree the controller turns, before pointerStep
+// cursor counts per degree the controller turns, before motionStep
 static float LK_GYRO_SENS = 20.0f;
 // A gyro at rest can read a small constant turn, different on every controller
 // and with its temperature. It counts as at rest when no axis varies by more
@@ -1452,7 +1268,7 @@ static void gyroRest(const int16_t g[3])
 	n = 0;
 }
 
-// The gyro's movement this report, for pointerStep to add to the thumb's: the
+// The gyro's movement this report, for motionStep to add to the thumb's: the
 // controller's own two axes (x right, z out of its face, so turning right and
 // tilting the top up read negative), less what they read at rest. The right
 // pad is the mouse, and gyro is a second input to it while the thumb is on the
@@ -1485,20 +1301,20 @@ static void travelStep(int dx, int dy, int wheel)
 {
 	s_travelX += dx;
 	s_travelY -= dy;
-	s_travelW += wheel * 16 / (s_wheelHiRes ? (float)LK_WHEEL_HIRES : 1.0f);
+	s_travelW += wheel * 16 / wheelUnits();
 	s_travelW = fmodf(s_travelW, 65536.0f);
 }
 
 // Outside the keyboard the pads are the mouse: right pad = pointer,
 // left pad = circular wheel.
-static void mouseStep(const PuckInput &in, uint8_t touchLayer, int rdx, int rdy,
-		      uint32_t now)
+static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 {
 	bool rTouch = in.buttons & TB_RPADT, lTouch = in.buttons & TB_LPADT;
 	bool mouse = touchLayer == LY_CTRL && s_layer == LY_CTRL;
 	bool driving = mouse && rTouch;
 	float fx = 0, fy = 0;
-	float px = (float)rdx / LK_PX_DIV, py = (float)-rdy / LK_PX_DIV;
+	float px = (float)s_pad[PAD_R].dx / LK_PX_DIV;
+	float py = (float)-s_pad[PAD_R].dy / LK_PX_DIV;
 	float gx, gy;
 	gyroStep(in, driving, &gx, &gy);
 	if (driving) {
@@ -1507,7 +1323,7 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, int rdx, int rdy,
 			s_coast.sampleUs = micros();
 		}
 		coastAim(px, py, gx, gy);
-		pointerStep(px + gx, py + gy, &fx, &fy);
+		motionStep(s_pointer, px + gx, py + gy, &fx, &fy);
 	} else {
 		if (s_coast.driving)
 			coastLaunch();
@@ -1526,16 +1342,10 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, int rdx, int rdy,
 	// the ticks are the thumb's and the coast's: none for the gyro's share
 	float pad = sqrtf(px * px + py * py), gyro = sqrtf(gx * gx + gy * gy);
 	float share = !driving ? 1 : pad > 0 ? pad / (pad + gyro) : 0;
-	moveTick(sqrtf(fx * fx + fy * fy) * share, now);
+	moveTick(PAD_R, sqrtf(fx * fx + fy * fy) * share, now);
 
-	fx += s_carryX;
-	fy += s_carryY;
-	int dx = clampI8(fx), dy = clampI8(fy);
-	s_carryX = fx - dx;
-	s_carryY = fy - dy;
-
-	int wheel =
-		wheelStep(mouse && lTouch, lTouch, in.lpx, in.lpy, in.lpz, now);
+	int dx = wholeSteps(s_carryX, fx), dy = wholeSteps(s_carryY, fy);
+	int wheel = wheelStep(mouse && lTouch, now);
 	travelStep(dx, dy, wheel);
 
 	uint8_t mbtn = 0;
@@ -1693,9 +1503,8 @@ static void lkProcess(const PuckInput &in)
 				  padZone(s_pad[PAD_L], lTouch, in.lpx,
 					  in.lpy) };
 	const bool wasOn[2] = { s_pad[PAD_R].on, s_pad[PAD_L].on };
-	int rdx, rdy, ldx, ldy;
-	padDelta(s_pad[PAD_R], rTouch, in.rpx, in.rpy, &rdx, &rdy);
-	padDelta(s_pad[PAD_L], lTouch, in.lpx, in.lpy, &ldx, &ldy);
+	padMove(s_pad[PAD_R], rTouch, in.rpx, in.rpy);
+	padMove(s_pad[PAD_L], lTouch, in.lpx, in.lpy);
 
 	padClicks(raw, zone);
 	holdGuard(raw, zone);
@@ -1704,7 +1513,7 @@ static void lkProcess(const PuckInput &in)
 	streamState(zone);
 	keyboardStep();
 	mediaStep();
-	mouseStep(in, touchLayer, rdx, rdy, now);
+	mouseStep(in, touchLayer, now);
 	// last, so the Guide is shown what this report came to
 	streamInput(in, derived, now);
 }
@@ -1880,17 +1689,9 @@ static const struct {
 	TUNE_I(LK_BUMP_DUR),	  TUNE_I(LK_TRIG_ON),
 	TUNE_I(LK_TRIG_OFF),	  TUNE_F(LK_PAD_STRAIGHT),
 	TUNE_F(LK_PAD_FINE),	  TUNE_F(LK_COAST_S),
-	TUNE_F(LK_COAST_AVG_S),	  TUNE_F(LK_LAUNCH_ALPHA),
-	TUNE_F(LK_LIFT_GAIN),	  TUNE_F(LK_LIFT_MAX),
-	TUNE_F(LK_LIFT_DECAY),	  TUNE_F(LK_LIFT_HOLD_PX),
-	TUNE_F(LK_SCROLL_REV),	  TUNE_F(LK_SCROLL_R_IN),
-	TUNE_F(LK_SCROLL_R_OUT),  TUNE_F(LK_SCROLL_OUTLIER),
-	TUNE_F(LK_SCROLL_R_HOLD), TUNE_F(LK_SCROLL_CAP),
-	TUNE_F(LK_SCROLL_DECAY),  TUNE_F(LK_SCROLL_DRAG),
-	TUNE_F(LK_SCROLL_GRIP),	  TUNE_F(LK_SCROLL_GRIP_V),
-	TUNE_F(LK_SCROLL_TICK),	  TUNE_F(LK_TICK_PX),
+	TUNE_F(LK_COAST_AVG_S),	  TUNE_F(LK_TICK_PX),
 	TUNE_F(LK_GYRO_SENS),	  TUNE_I(LK_GYRO_REST_RANGE),
-	TUNE_F(LK_SCROLL_PLAY),
+	TUNE_F(LK_SCROLL_PX),
 };
 
 static bool devOverrides()

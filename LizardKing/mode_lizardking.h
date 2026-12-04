@@ -25,9 +25,6 @@ extern LizardKingController g_lizardKingCtl;
 
 // serial console '~r': print one ball-state line per report, for tuning
 extern bool g_lkTrace;
-// serial console '~w': "W ms touching radius turn speed pressure" per report
-// while the wheel scrolls or coasts (speed: while turned, else the coast)
-extern bool g_lkScrollTrace;
 // serial console '~y': "Y us gx gy gz ax ay az" per fresh report, raw
 extern bool g_lkGyroTrace;
 // serial console '~m': print the keyboard layer's KEYMAP as "KM pad zone
