@@ -156,6 +156,7 @@ void loop()
 	}
 	cfgTask();
 	g_active->task();
+	usbStallTask();
 	serialConsolePoll();
 	rfLinkTask();
 	hapticTask();

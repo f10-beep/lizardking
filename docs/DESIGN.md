@@ -17,10 +17,9 @@ One composite device, USB ID `1209:4C5A` (allocated by pid.codes):
 | Interface | What | Why |
 |-----------|------|-----|
 | 0 | Xbox 360 XInput pad (interface 0 of the genuine pad) | the most widely supported gamepad |
-| 1 | HID keyboard + media keys + Sleep / Power | needs no driver, so it works at login and in UAC prompts |
+| 1 | HID keyboard + mouse + media keys + Sleep / Power | needs no driver, so it works at login and in UAC prompts |
 | 2–3 | CDC serial | the Guide's link and the console (`~b` reboots into the UF2 bootloader for `make flash`) |
 | 4 | Mass storage: read-only guide drive | carries the Windows Guide to any PC (see Guide drive) |
-| 5 | HID mouse | its own interface, or Windows can misread the wheel (see Smooth scrolling) |
 
 - Windows' Xbox driver (`xusb22.inf`) only binds a composite interface
   through the compatible ID `USB\MS_COMP_XUSB10`, which interface 0
@@ -507,13 +506,26 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   less friction than this (a medium lift coasting 16 notches) felt too
   loose. A thumb back on the left pad catches it.
 - **Smooth scrolling:** the mouse exposes the HID Resolution Multiplier
-  (1..120), so Windows reads the wheel in 1/120 notches. The mouse has a
-  HID interface of its own: while it shared one with the keyboard's
-  collections, Windows set the multiplier yet read the wheel in whole
-  notches after about a third of enumerations (scrolling 120× too fast),
-  with the same USB traffic either way. Windows sets the multiplier again
-  on every reconnect, hibernate included, so the puck keeps whatever it
-  was last told.
+  (1..120), so Windows reads the wheel in 1/120 notches. Windows sets the
+  multiplier again on every reconnect, hibernate included, so the puck keeps
+  whatever it was last told.
+- **Stall hold** (`usb_app_drivers.cpp`), so the wheel never scrolls 120×
+  too fast. In about a third of connections Windows was told that its
+  request to set the multiplier had failed, though the puck had carried it
+  out: the puck sent 1/120 notches and Windows read whole ones.
+  - The cause is the hidden guide drive. It has no medium, and USB mass
+    storage reports that by stalling its IN endpoint, about 14 times per
+    connection. A stall in the last millisecond of a control request made
+    that request fail too. In a log of Windows' USB requests, 47 of the 144
+    that overlapped a stall failed, and none of the 6,987 others.
+  - So the puck holds the drive's stalls until the control endpoint has been
+    quiet for 3 ms. Why the two collide, in the nRF52840 or in TinyUSB, is
+    not known; only a hardware USB analyzer would show it.
+  - Measured over 65 connections each: 24 bad without the hold, none with
+    it, and none with the drive left out.
+  - What did not help: a HID interface of its own for the mouse, a sideways
+    wheel with its own multiplier, and reconnecting after a bad connection
+    (each one is a fresh draw).
 
 What did not work, so it isn't tried again:
 

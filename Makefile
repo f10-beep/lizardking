@@ -36,6 +36,7 @@ USB_FLAGS = -DNRF52840_XXAA {build.flags.usb} -DCFG_TUD_HID=$(CFG_TUD_HID) \
 	-DOPK_RF_JOURNAL_BASE=$(RF_JOURNAL_BASE) $(EXTRA_FLAGS)
 LINK_FLAGS = -Wl,--wrap=tud_vendor_control_xfer_cb \
 	-Wl,--wrap=tud_descriptor_string_cb \
+	-Wl,--wrap=dcd_edpt_xfer -Wl,--wrap=dcd_edpt_stall \
 	-Wl,--section-start=.rf_journal_guard=$(RF_JOURNAL_BASE) \
 	-Wl,--section-start=.fresh_install=$(FRESH_INSTALL_BASE)
 
