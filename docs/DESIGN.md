@@ -478,10 +478,10 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   quarter speed, and hardly coasts. What is left is small
   (docs/ROADMAP.md).
 - **The left pad is a wheel,** and works like the right pad: the same
-  straightness, precision and gap, on one input instead of two. The input
-  is how far the thumb travels round the pad's center, so going on round is
-  straight motion, and a tap or a wobble is fine motion. Clockwise scrolls
-  down.
+  straightness, precision, gap and launch, in the same code, on one input
+  instead of two. The input is how far the thumb travels round the pad's
+  center, so going on round is straight motion, and a tap or a wobble is fine
+  motion. Clockwise scrolls down.
 - **Round the center by distance, not by angle.** By angle, the slightest
   move near the center is a big turn, which takes dead zones to hide. By
   distance alone, small circles feel disconnected, since a real wheel spins
@@ -492,6 +492,17 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   center, as by distance. One smooth curve, with no zones and nothing to
   tune.
 - **Ticks:** both pads tick once per 24 counts of their output.
+- **The wheel's brake goes by its speed,** not by time since the lift as the
+  pointer's does: light while it is fast, harder as it slows. A hard flick
+  floats and then stops quickly, and the distance grows faster than the
+  speed, so light flicks stay short and hard ones cross pages. At v notches/s
+  it loses 45 / (1 + v/60) notches/s each second, over the straightness at the
+  lift, so fine motion still stops dead. A straight line down to no braking
+  at all would never stop the fastest flicks.
+- **Wheel reports** go out on every 2nd input report at most, 125 a second, or
+  sooner when one is full: some apps stutter on one every 4 ms, and a 120 Hz
+  screen shows no more. Nothing is lost, only sent in larger steps. At one
+  per 16 ms long coasts ended less smoothly.
 - **Smooth scrolling:** the mouse exposes the HID Resolution Multiplier
   (1..120), so Windows reads the wheel in 1/120 notches. Windows sets the
   multiplier again on every reconnect, hibernate included, so the puck keeps

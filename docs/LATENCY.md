@@ -42,6 +42,7 @@ These trade a few milliseconds for intent:
 |---|---|---|
 | Layer change | 30 ms (`LK_SWITCH_MS`) | a brushed pad doesn't flicker the layer; a held button keeps the layer it was pressed in, and pad clicks use the undebounced layer, so a quick tap still clicks |
 | Pad position | every 2nd–3rd report (8–12 ms) | the controller refreshes pad positions at that rate |
+| Scroll wheel | at most one report per 8 ms (`LK_WHEEL_GAP_MS`) | some apps stutter on a wheel report every 4 ms; the first movement, or a full report, goes out at once |
 | Guide button | on release; held 80 ms | a tap can only be told from a medium press when it ends |
 
 Buttons, keys, clicks and the trigger keys (Space, Backspace) go out the moment

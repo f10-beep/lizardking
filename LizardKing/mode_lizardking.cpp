@@ -43,11 +43,10 @@ static int LK_PX_DIV = 104;
 static float LK_PAD_STRAIGHT = 0.125f;
 static float LK_PAD_FINE = 0.25f;
 
-// A lifted thumb leaves the cursor its velocity, and a brake stops it (see
-// coastStep): it coasts for velocity x straightness x COAST_S seconds. The
-// velocity is the thumb's and the gyro's together, averaged over about
-// COAST_AVG_S, since the last positions before a lift are the thumb's least
-// steady.
+// A lifted thumb leaves the output its velocity, and a brake stops it: the
+// cursor (see pointerBrake) in velocity x straightness x COAST_S. The velocity
+// is averaged over about COAST_AVG_S, since the last positions before a lift
+// are the thumb's least steady.
 static float LK_COAST_S = 0.3f;
 static float LK_COAST_AVG_S = 0.03f;
 
@@ -62,9 +61,18 @@ static float LK_COAST_AVG_S = 0.03f;
 // The left pad is a wheel: the thumb's travel round the pad's center turns it,
 // clockwise down, a notch per SCROLL_PX at the edge: 24 for a turn there.
 static float LK_SCROLL_PX = 82.0f;
+// The wheel's brake (see wheelBrake): BRAKE notches/s of speed lost per second
+// as it comes to a stop, half of that at FLOAT notches/s, and less the faster.
+static float LK_WHEEL_BRAKE = 45.0f;
+static float LK_WHEEL_FLOAT = 60.0f;
 // High-resolution wheel: once Windows sets the HID Resolution Multiplier,
 // wheel reports count 1/120 notch.
 #define LK_WHEEL_HIRES 120
+// Wheel reports go out at most this often, unless one is full: some apps
+// stutter on one every 4 ms. Input comes every 4 ms, give or take, so 6 is
+// every 2nd one, 125 a second, enough for a 120 Hz screen; 8 would often
+// miss the 2nd and wait for the 3rd.
+#define LK_WHEEL_GAP_MS 6
 // a per-report pad delta this large is a glitch, not a swipe
 #define LK_MAX_DELTA 12000
 
@@ -569,12 +577,11 @@ static uint8_t padZone(const Pad &p, bool touch, int16_t x, int16_t y)
 
 // ---- helpers ----
 
-// what a report can send of v and the remainders so far; the rest is carried
-static int wholeSteps(float &carry, float v)
+// the whole units of the carry that fit a report; the rest stays carried
+static int wholeSteps(float &carry, float unit)
 {
-	carry += v;
-	int n = (int)fmaxf(-127, fminf(carry, 127));
-	carry -= n;
+	int n = (int)fmaxf(-127, fminf(carry / unit, 127));
+	carry -= n * unit;
 	return n;
 }
 
@@ -630,11 +637,18 @@ struct Motion {
 	float since; // travel since the newest point
 	float px, py;
 	float gapX, gapY; // from the output to where 1:1 would have it
-	float straight; // 0 getting nowhere .. 1 straight
+	// 0 getting nowhere .. 1 straight; after the lift the brake's grip, from
+	// 0 a dead stop to 1 the lightest
+	float straight;
+	bool driving; // the thumb was, on the last report
+	// px per report: the thumb's while it drives, then the output's
+	float vx, vy;
+	float gyroX, gyroY; // the gyro's while the thumb drives
+	uint32_t sampleUs; // when the pad last gave a new position
 };
 static Motion s_pointer, s_wheel;
 
-// s_pointer.straight as the Guide shows it, eased
+// the pointer's straightness as the Guide shows it, eased
 static float s_meter;
 
 // the output's speed against 1:1
@@ -681,16 +695,6 @@ static void motionStep(Motion &m, float dx, float dy, float *fx, float *fy)
 	m.gapY += dy - *fy;
 }
 
-// The cursor's coast after a lift
-static struct {
-	bool driving; // the thumb was, on the last report
-	// px per report: the thumb's while it drives, then the cursor's
-	float vx, vy;
-	float gyroX, gyroY; // the gyro's while the thumb drives
-	uint32_t sampleUs; // when the pad last gave a new position
-	float lever; // the brake: 1 off .. 0 a dead stop
-} s_coast;
-
 // moves a velocity toward (dx, dy) over the given number of reports
 static void averageVelocity(float *vx, float *vy, float dx, float dy,
 			    float reports)
@@ -702,43 +706,74 @@ static void averageVelocity(float *vx, float *vy, float dx, float dy,
 
 // Keeps the velocity a lift would launch up to date: the thumb's per new
 // position (see LK_REPORT_US), the gyro's every report, since it reads anew.
-static void coastAim(float px, float py, float gx, float gy)
+static void coastAim(Motion &m, float px, float py, float gx, float gy)
 {
-	averageVelocity(&s_coast.gyroX, &s_coast.gyroY, gx, gy, 1);
-	uint32_t now = micros(), dt = now - s_coast.sampleUs;
+	averageVelocity(&m.gyroX, &m.gyroY, gx, gy, 1);
+	uint32_t now = micros(), dt = now - m.sampleUs;
 	float reports = 1;
 	if (px || py) {
-		s_coast.sampleUs = now;
+		m.sampleUs = now;
 		reports = fmaxf(dt / LK_REPORT_US, 1);
 	} else if (dt <= LK_STILL_US) {
 		return;
 	}
-	averageVelocity(&s_coast.vx, &s_coast.vy, px, py, reports);
+	averageVelocity(&m.vx, &m.vy, px, py, reports);
 }
 
-// The thumb lifted: the cursor keeps its velocity, the gyro's part included,
-// or it would turn sharply.
-static void coastLaunch()
-{
-	float k = motionGain(s_pointer);
-	s_coast.vx = (s_coast.vx + s_coast.gyroX) * k;
-	s_coast.vy = (s_coast.vy + s_coast.gyroY) * k;
-	s_coast.lever = s_pointer.straight;
-}
+// A brake gives the share of its velocity that a coast keeps this report. Both
+// grip by the straightness the thumb lifted with, so a straight flick floats
+// and fine motion stops dead.
 
-// The lever starts at the straightness the thumb lifted with, so a straight
-// flick leaves with no friction and fine motion stops dead, and it closes by
-// itself. Closing at the same rate as it brakes is what makes the distance
-// come out as velocity x straightness x COAST_S.
-static void coastStep(float *fx, float *fy)
+// The pointer's lever closes by itself. Closing at the same rate as it brakes
+// is what makes the distance come out as velocity x straightness x COAST_S.
+static float pointerBrake(Motion &m)
 {
-	if (s_coast.lever <= 0)
-		return;
 	float t = LK_REPORT_US * 1e-6f / LK_COAST_S;
-	float keep = expf(-(1 - s_coast.lever) / s_coast.lever * t);
-	s_coast.lever *= expf(-t);
-	*fx = s_coast.vx *= keep;
-	*fy = s_coast.vy *= keep;
+	float keep = expf(-(1 - m.straight) / m.straight * t);
+	m.straight *= expf(-t);
+	return keep;
+}
+
+// The wheel's goes by speed: light while it is fast, harder as it slows, so a
+// hard flick floats and then stops quickly. It never lets go altogether, or
+// the fastest flicks would not stop.
+static float wheelBrake(Motion &m)
+{
+	float dt = LK_REPORT_US * 1e-6f;
+	float v = fabsf(m.vx) / LK_SCROLL_PX / dt;
+	float lost =
+		LK_WHEEL_BRAKE / (1 + v / LK_WHEEL_FLOAT) / m.straight * dt;
+	return lost < v ? 1 - lost / v : 0;
+}
+
+// A pad's output movement this report, from its thumb's movement (px, py) and
+// the gyro's (gx, gy) while the thumb drives it, and coasting after.
+static void driveStep(Motion &m, float (*brake)(Motion &), bool driving,
+		      bool touch, float px, float py, float gx, float gy,
+		      float *fx, float *fy)
+{
+	if (driving) {
+		if (!m.driving) {
+			memset(&m, 0, sizeof m);
+			m.sampleUs = micros();
+		}
+		coastAim(m, px, py, gx, gy);
+		motionStep(m, px + gx, py + gy, fx, fy);
+	} else {
+		if (m.driving) {
+			// the gyro's part too, or the cursor would turn sharply
+			float k = motionGain(m);
+			m.vx = (m.vx + m.gyroX) * k;
+			m.vy = (m.vy + m.gyroY) * k;
+		}
+		// a thumb on the pad for the keyboard stops it too
+		if (touch)
+			m.straight = 0;
+		float keep = m.straight > 0 ? brake(m) : 0;
+		*fx = m.vx *= keep;
+		*fy = m.vy *= keep;
+	}
+	m.driving = driving;
 }
 
 // ---- output ----
@@ -889,7 +924,6 @@ static void releaseAll()
 	memset(&s_gp, 0, sizeof s_gp);
 	memset(&s_pointer, 0, sizeof s_pointer);
 	memset(&s_wheel, 0, sizeof s_wheel);
-	memset(&s_coast, 0, sizeof s_coast);
 	s_prevBtn = 0;
 	s_layer = s_cand = LY_CTRL;
 	s_carryX = s_carryY = s_carryW = 0;
@@ -1203,12 +1237,8 @@ static void keyboardStep()
 }
 
 // The wheel's report value, from the left pad
-static int wheelStep(bool driving, uint32_t now)
+static int wheelStep(bool mouse, bool touch, uint32_t now)
 {
-	if (!driving) {
-		memset(&s_wheel, 0, sizeof s_wheel);
-		return 0;
-	}
 	// The part of the move that goes round the center, as a distance: an
 	// angle would make a twitch at the center a whole turn. Taken from the
 	// middle of the move, it is never longer than the move itself. It counts
@@ -1219,10 +1249,21 @@ static int wheelStep(bool driving, uint32_t now)
 	float r = sqrtf(x * x + y * y), edge = r / 32767;
 	float round = r > 0 ? (x * pd.dy - y * pd.dx) / r / LK_PX_DIV : 0;
 	float f, none;
-	motionStep(s_wheel, round * 2 / (1 + edge * edge), 0, &f, &none);
+	driveStep(s_wheel, wheelBrake, mouse && touch, touch,
+		  round * 2 / (1 + edge * edge), 0, 0, 0, &f, &none);
 	moveTick(PAD_L, fabsf(f), now);
+
+	// carried in px, not in what the host counts, which it can change
+	static uint32_t sentMs;
+	float unit = LK_SCROLL_PX / wheelUnits();
+	s_carryW += f;
+	if (now - sentMs < LK_WHEEL_GAP_MS && fabsf(s_carryW) < 127 * unit)
+		return 0;
 	// counter-clockwise scrolls up, like turning a wheel away
-	return wholeSteps(s_carryW, f * wheelUnits() / LK_SCROLL_PX);
+	int wheel = wholeSteps(s_carryW, unit);
+	if (wheel)
+		sentMs = now;
+	return wheel;
 }
 
 // ---- gyro aiming ----
@@ -1312,29 +1353,14 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 	bool rTouch = in.buttons & TB_RPADT, lTouch = in.buttons & TB_LPADT;
 	bool mouse = touchLayer == LY_CTRL && s_layer == LY_CTRL;
 	bool driving = mouse && rTouch;
-	float fx = 0, fy = 0;
 	float px = (float)s_pad[PAD_R].dx / LK_PX_DIV;
 	float py = (float)-s_pad[PAD_R].dy / LK_PX_DIV;
-	float gx, gy;
+	float gx, gy, fx, fy;
 	gyroStep(in, driving, &gx, &gy);
-	if (driving) {
-		if (!s_coast.driving) {
-			memset(&s_coast, 0, sizeof s_coast);
-			s_coast.sampleUs = micros();
-		}
-		coastAim(px, py, gx, gy);
-		motionStep(s_pointer, px + gx, py + gy, &fx, &fy);
-	} else {
-		if (s_coast.driving)
-			coastLaunch();
-		// a thumb on the pad for the keyboard stops it too
-		if (rTouch)
-			s_coast.lever = 0;
-		coastStep(&fx, &fy);
-		memset(&s_pointer, 0, sizeof s_pointer);
-	}
-	s_coast.driving = driving;
-	s_meter += (s_pointer.straight - s_meter) * LK_METER_EASE;
+	driveStep(s_pointer, pointerBrake, driving, rTouch, px, py, gx, gy, &fx,
+		  &fy);
+	s_meter +=
+		((driving ? s_pointer.straight : 0) - s_meter) * LK_METER_EASE;
 	if (g_lkTrace && Serial.availableForWrite() > 60)
 		Serial.printf("R %lu %d %d %d %d %.1f %.1f\n",
 			      (unsigned long)now, rTouch ? 1 : 0, in.rpz,
@@ -1344,8 +1370,10 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 	float share = !driving ? 1 : pad > 0 ? pad / (pad + gyro) : 0;
 	moveTick(PAD_R, sqrtf(fx * fx + fy * fy) * share, now);
 
-	int dx = wholeSteps(s_carryX, fx), dy = wholeSteps(s_carryY, fy);
-	int wheel = wheelStep(mouse && lTouch, now);
+	s_carryX += fx;
+	s_carryY += fy;
+	int dx = wholeSteps(s_carryX, 1), dy = wholeSteps(s_carryY, 1);
+	int wheel = wheelStep(mouse, lTouch, now);
 	travelStep(dx, dy, wheel);
 
 	uint8_t mbtn = 0;
@@ -1691,7 +1719,8 @@ static const struct {
 	TUNE_F(LK_PAD_FINE),	  TUNE_F(LK_COAST_S),
 	TUNE_F(LK_COAST_AVG_S),	  TUNE_F(LK_TICK_PX),
 	TUNE_F(LK_GYRO_SENS),	  TUNE_I(LK_GYRO_REST_RANGE),
-	TUNE_F(LK_SCROLL_PX),
+	TUNE_F(LK_SCROLL_PX),	  TUNE_F(LK_WHEEL_BRAKE),
+	TUNE_F(LK_WHEEL_FLOAT),
 };
 
 static bool devOverrides()
