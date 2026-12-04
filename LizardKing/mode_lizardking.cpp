@@ -1152,11 +1152,11 @@ static void streamState(const uint8_t zone[2])
 // sees them, with derived pad clicks and trigger bits; triggers 0..31; sticks
 // and pad positions -32..32, pads 0 when untouched; ownN in hex, the held
 // buttons that belong to layer N, so a button held across a layer change
-// stays lit in the panel it acts in; m the mouse output's travel, see
-// travelStep; straight the pointer's motion, 0 fine .. 31 1:1). Coarse steps
-// keep stick and pad jitter from flooding the port; sent only on a change, at
-// most every 8 ms, and dropped rather than waited for when the CDC buffer is
-// full.
+// stays lit in the panel it acts in, without dead pad clicks (KS_DEAD); m the
+// mouse output's travel, see travelStep; straight the pointer's motion, 0
+// fine .. 31 1:1). Coarse steps keep stick and pad jitter from flooding the
+// port; sent only on a change, at most every 8 ms, and dropped rather than
+// waited for when the CDC buffer is full.
 static int32_t s_travelX, s_travelY;
 static float s_travelW;
 
@@ -1181,20 +1181,25 @@ static void streamInput(const PuckInput &in, uint32_t b, uint32_t now)
 		(int16_t)(int32_t)s_travelW,
 		(int16_t)(s_meter * 31 + 0.5f),
 	};
+	uint32_t own[LY_N];
+	memcpy(own, s_own, sizeof own);
+	for (int i = 0; i < 2; i++)
+		if (s_pad[i].kst == KS_DEAD)
+			own[LY_KBD] &= ~CLICK_BIT[i];
 	if (b == lastB && !memcmp(cur, last, sizeof cur) &&
-	    !memcmp(s_own, lastOwn, sizeof lastOwn))
+	    !memcmp(own, lastOwn, sizeof own))
 		return;
 	if (now - lastMs < 8 || !Serial || Serial.availableForWrite() < 100)
 		return;
 	lastB = b;
 	lastMs = now;
 	memcpy(last, cur, sizeof cur);
-	memcpy(lastOwn, s_own, sizeof lastOwn);
+	memcpy(lastOwn, own, sizeof own);
 	Serial.printf(
 		"KB %lx %d %d %d %d %d %d %d %d %d %d %lx %lx %d %d %d %d\n",
 		(unsigned long)b, cur[0], cur[1], cur[2], cur[3], cur[4],
 		cur[5], cur[6], cur[7], cur[8], cur[9],
-		(unsigned long)s_own[LY_CTRL], (unsigned long)s_own[LY_KBD],
+		(unsigned long)own[LY_CTRL], (unsigned long)own[LY_KBD],
 		cur[10], cur[11], cur[12], cur[13]);
 }
 
@@ -1681,7 +1686,6 @@ static void lkProcess(const PuckInput &in)
 	uint8_t touchLayer = layerFromTouch(in.buttons);
 	layerStep(touchLayer, now);
 	ownButtons(raw & LK_BTN_MASK, touchLayer);
-	streamInput(in, derived, now);
 	gamepadStep(in);
 
 	bool rTouch = in.buttons & TB_RPADT, lTouch = in.buttons & TB_LPADT;
@@ -1701,6 +1705,8 @@ static void lkProcess(const PuckInput &in)
 	keyboardStep();
 	mediaStep();
 	mouseStep(in, touchLayer, rdx, rdy, now);
+	// last, so the Guide is shown what this report came to
+	streamInput(in, derived, now);
 }
 
 // ---- controller ----
