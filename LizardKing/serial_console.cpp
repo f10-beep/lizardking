@@ -5,6 +5,7 @@
 #include "steam_commands.h"
 #include "bonds.h"
 #include "config.h"
+#include "link_log.h"
 #include "mode_lizardking.h" // g_lkTrace
 #include <Adafruit_TinyUSB.h>
 #include <Arduino.h>
@@ -120,12 +121,14 @@ static void tildeCommand(const char *a)
 //   TR        a test buzz at the current style and strength
 //   SO        power the controllers off on host sleep, persisted
 //   UP        reprint the boot line, with why the puck last reset
+//   EL        the RF link's recent events (link_log.h), oldest first
 //   BD        each bond as a line for seed_bond.h (dev: copying a bond)
 void serialConsolePoll()
 {
 	// long enough for a key map page (~K)
 	static char line[48];
 	static uint8_t li = 0;
+	linkLogPump();
 	while (Serial.available()) {
 		char c = Serial.read();
 		if (c != '\n' && c != '\r') {
@@ -181,6 +184,8 @@ void serialConsolePoll()
 				g_suspendOff ? "ON" : "off");
 		} else if (!strcmp(line, "UP")) {
 			printBoot();
+		} else if (!strcmp(line, "EL")) {
+			linkLogDump();
 		} else if (!strcmp(line, "BD")) {
 			for (int s = 0; s < NSLOT; s++) {
 				if (!g_slot[s].used)

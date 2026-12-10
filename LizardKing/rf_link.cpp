@@ -9,6 +9,7 @@
 #include "puck_hid.h"
 #include "controllers.h"
 #include "status_led.h"
+#include "link_log.h"
 #include <Adafruit_TinyUSB.h>
 #include <Arduino.h>
 #include <string.h>
@@ -2415,6 +2416,7 @@ uint8_t rfConnTx(uint8_t ch, uint8_t s1, const uint8_t *payload, uint8_t plen,
 						others++;
 				if (others == 0)
 					g_connCooldown = millis();
+				linkLog(LE_OFF, (uint8_t)g_curSlot, others);
 				// Lifecycle log: the controller sent F2 (disconnect/power-off). Note whether it armed the
 				// 2.5s cooldown (which pauses ALL beacon+poll -> the controller can lose the session and
 				// reboot on the next reconnect = a boot-haptic click). Prime suspect for the connect buzz.
@@ -3031,6 +3033,7 @@ void rfLinkTask()
 		    (uint32_t)(nowMs2 - lastRecoverMs) > interval) {
 			lastRecoverMs = nowMs2;
 			g_rfStallRecover++;
+			linkLog(LE_STALL, 0, g_rfStallRecover);
 			if (consecStall < 255)
 				consecStall++;
 			NRF_RADIO->POWER = 0;
@@ -3084,6 +3087,20 @@ void rfLinkTask()
 		g_relayps = (uint16_t)tRelay;
 		g_crcps = (uint16_t)tCrc;
 		g_norxps = (uint16_t)tNoRx;
+		uint8_t weakest = 0;
+		for (int s = 0; s < NSLOT; s++)
+			if (g_slot[s].used && g_linkRssi[s] > RSSI_DBM_OFFSET)
+				weakest = max(weakest,
+					      (uint8_t)(g_linkRssi[s] -
+							RSSI_DBM_OFFSET));
+		// with no controller there the acquire polls all go unanswered;
+		// the log's "down" already says so
+		if (anySlotLinkUp())
+			linkLogSecond(g_pollsps, g_newps, g_crcps, weakest);
+		static uint8_t lastCh = g_sessCh;
+		if (g_sessCh != lastCh)
+			linkLog(LE_HOP, 0, g_sessCh, lastCh);
+		lastCh = g_sessCh;
 		g_stF3 = 0;
 		g_chF1[0] = g_chF1[1] = g_chF1[2] = 0;
 		g_stMs = millis();

@@ -51,6 +51,7 @@ usb_app_drivers      custom class drivers and the vendor / string descriptor
 | `bonds.*`, `identity.*` | the four controller bond slots; the unit serial |
 | `haptics.*` | host→controller haptic and rumble relay |
 | `serial_console.*` | the CDC console: the Guide's `~` protocol, haptic tuning, and a few tuning and diagnosis commands |
+| `link_log.*` | a RAM ring of RF link events (drops, lossy seconds, channel moves), read back with console `EL` |
 | `wake_hid.*`, `status_led.*` | host wake, LED |
 | `guide/` | the LizardKing Guide (C#, Windows) |
 | `tools/flash.ps1` | `make flash`: reboots the puck into its UF2 bootloader and copies the UF2 |

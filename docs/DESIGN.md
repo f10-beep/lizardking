@@ -617,6 +617,17 @@ Plain commands, for tuning and diagnosis:
 | `TR` | a test buzz at the current style and strength |
 | `SO` | power the controllers off on host sleep, on or off, persisted |
 | `UP` | reprints the boot line, with why the puck last reset (`watchdog` is a hang it recovered from) |
+| `EL` | the link log: the RF link's recent events, oldest first, each with how long ago (`make linklog`) |
+
+The link log keeps the last 256 events in RAM, so a lag or a revert to the
+controller's own lizard mode can be looked up after it happened: `down` (no
+reply for 300 ms), `up` (replies again, after how long), `off` (the
+controller said it is disconnecting), `stall` (the radio power-cycled to
+recover), `hop` (the session changed channel) and `bad` (a run of seconds
+that each lost at least 5 % of their polls: how many lost, how many of them
+CRC failures, the fewest fresh reports in a second and the weakest signal).
+Lost replies at a strong signal point at interference; at a weak one, at
+range. A reboot empties it.
 
 ## Next
 

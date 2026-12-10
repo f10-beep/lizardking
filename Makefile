@@ -65,7 +65,7 @@ UF2_RELEASE = $(OUTPUT_DIR)/$(SKETCH).uf2
 UF2_DEV = $(OUTPUT_DIR)/$(SKETCH)-dev.uf2
 
 .PHONY: need-clang-format format format-check check build guide-header \
-	flash deploy keymap tune bench mousecount keymap-chart
+	flash deploy keymap tune linklog bench mousecount keymap-chart
 
 need-clang-format:
 	@[ -n "$(CLANG_FORMAT)" ] || { echo "clang-format 18 not found"; exit 1; }
@@ -171,3 +171,9 @@ keymap:
 tune:
 	powershell -NoProfile -ExecutionPolicy Bypass -File tools/tune.ps1 \
 		-Lines "~T $(SET)"
+
+# the RF link's recent events (drops, lossy seconds, channel moves), to look
+# back at a lag after it happened
+linklog:
+	powershell -NoProfile -ExecutionPolicy Bypass -File tools/tune.ps1 \
+		-Lines EL

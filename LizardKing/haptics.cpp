@@ -7,6 +7,7 @@
 // puckNotePowerOff() -- hold a powered-off slot disconnected to Steam
 #include "puck_hid.h"
 #include "steam_commands.h"
+#include "link_log.h"
 
 // USBDevice.suspended() -> autonomous controller power-off on host sleep
 #include <Adafruit_TinyUSB.h>
@@ -568,14 +569,19 @@ void hapticTask()
 	}
 	// Per-slot link-edge detect (backup for hapticOnReconnect in rf_link).
 	static bool wasHapticLinkUp[NSLOT] = { 0 };
+	static unsigned long downMs[NSLOT];
 	for (int s = 0; s < NSLOT; s++) {
 		if (!g_slot[s].used)
 			continue;
 		bool up = hapticLinkUp(s);
 		if (up && !wasHapticLinkUp[s]) {
+			linkLog(LE_UP, (uint8_t)s,
+				downMs[s] ? millis() - downMs[s] : 0);
 			hapticOnReconnect(s);
 		}
 		if (!up && wasHapticLinkUp[s]) {
+			downMs[s] = millis();
+			linkLog(LE_DOWN, (uint8_t)s);
 			// Lifecycle log (CDC debug boot): the 300ms link-up watchdog saw this slot go silent. Pairs
 			// with the CONNECT/RECONNECT lines from rf_link so a session of cycles shows the full
 			// down->up cadence -- how often the link actually drops (churn) vs stays up.

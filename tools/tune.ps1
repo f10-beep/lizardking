@@ -1,8 +1,8 @@
-# Tunes a running puck without a reflash: sends console lines, and with
+# Tunes or asks a running puck without a reflash: sends console lines, and with
 # -Keymap the key map as LizardKing/mode_lizardking.cpp has it now, then
 # restarts the Guide if one was running. Changes last until the puck
 # reboots; the Guide's title says "dev overrides" meanwhile. `make keymap`
-# and `make tune SET="LK_GYRO_SENS 10"` call it.
+# and `make tune SET="LK_GYRO_SENS 10"` call it, and `make linklog`.
 param(
 	[string[]]$Lines = @(),
 	[switch]$Keymap,
@@ -27,10 +27,21 @@ try {
 		$port.Write("$line`n")
 		Start-Sleep -Milliseconds 20
 	}
-	Start-Sleep -Milliseconds 300
-	# the puck's replies; its live feed for the Guide is left out
-	$port.ReadExisting() -split "`n" | Where-Object { $_ -like '# *' } |
-		ForEach-Object { $_.TrimEnd() }
+	# the puck's replies, until 300 ms pass without one; its live feed for
+	# the Guide is left out
+	$port.ReadTimeout = 50
+	$quiet = [Diagnostics.Stopwatch]::StartNew()
+	while ($quiet.ElapsedMilliseconds -lt 300) {
+		try {
+			$line = $port.ReadLine()
+		} catch [TimeoutException] {
+			continue
+		}
+		if ($line -like '# *') {
+			$line.TrimEnd()
+			$quiet.Restart()
+		}
+	}
 	if ($Keymap) {
 		Write-Host "Key map pushed ($((@(Get-KeymapLines $HidHeader)).Count) pages)."
 	}
