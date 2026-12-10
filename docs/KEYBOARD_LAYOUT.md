@@ -192,6 +192,9 @@ slide off sooner and nothing happens. Unlike other held keys, anything
 else cancels the hold too: another button, the other pad's click, the
 other thumb changing page or lifting. Windows treats them as the PC's own
 buttons: Sleep sleeps, Power does what the power button is set to do.
+After either, the PC hears nothing from the controller until half a
+second after the thumbs leave both pads, or the thumb leaving the pad
+would wake it straight back up. Then the pads wake it, as a mouse would.
 
 ```
    left pad              right pad

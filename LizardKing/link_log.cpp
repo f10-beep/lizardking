@@ -83,7 +83,8 @@ void linkLogDump()
 }
 
 static const char *const NAMES[] = {
-	"bad", "down", "up", "off", "stall", "hop"
+	"bad", "down",	  "up",	    "off",   "stall",
+	"hop", "suspend", "resume", "wheel",
 };
 
 void linkLogPump()
@@ -123,6 +124,16 @@ void linkLogPump()
 		case LE_HOP:
 			Serial.printf(" ch%u -> ch%lu\n", e.b,
 				      (unsigned long)e.a);
+			break;
+		case LE_SUSPEND:
+			Serial.printf(" wake %s\n", e.a ? "armed" : "off");
+			break;
+		case LE_RESUME:
+			Serial.println();
+			break;
+		case LE_WHEEL:
+			Serial.printf(" %s\n",
+				      e.a ? "1/120 notch" : "whole notch");
 			break;
 		default:
 			Serial.printf(" slot%u\n", e.x);

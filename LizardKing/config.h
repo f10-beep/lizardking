@@ -31,9 +31,11 @@ extern bool g_xbox;
 // delivered report rate equals the poll rate.
 #define POLL_US_DEFAULT 4000u
 // How long a USB suspend must persist before the controllers are powered off.
-// A brief selective suspend (host idle power management) resumes in under a
-// second and must not cause a self-inflicted power-off; real sleep persists.
-#define SUSPEND_OFF_MS 4000u
+// Long enough to ride out every pause that is not the host sleeping: a
+// selective suspend (under a second), a KVM or cable glitch, and a PC handing
+// the bus from its startup firmware to the OS (10 s measured, resuming from
+// hibernate); waiting longer than needed costs only a minute of radio.
+#define SUSPEND_OFF_MS 60000u
 // RF poll period, us. The console's PR<hz> changes it for the session only,
 // for sweeps; every boot starts at POLL_US_DEFAULT.
 extern uint32_t g_pollUs;

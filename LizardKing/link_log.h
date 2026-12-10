@@ -16,6 +16,11 @@ enum LinkEvent : uint8_t {
 	LE_STALL,
 	// the session moved channel; a = new, b = old
 	LE_HOP,
+	// the host suspended the bus; a = remote wake armed
+	LE_SUSPEND,
+	LE_RESUME,
+	// the wheel's Resolution Multiplier changed; a = 1/120 notches
+	LE_WHEEL,
 };
 
 void linkLog(LinkEvent kind, uint8_t slot, uint32_t a = 0, uint16_t b = 0);

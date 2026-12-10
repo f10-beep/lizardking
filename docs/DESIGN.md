@@ -500,8 +500,9 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   per 16 ms long coasts ended less smoothly.
 - **Smooth scrolling:** the mouse exposes the HID Resolution Multiplier
   (1..120), so Windows reads the wheel in 1/120 notches. Windows sets the
-  multiplier again on every reconnect, hibernate included, so the puck keeps
-  whatever it was last told.
+  multiplier again on every reconnect, hibernate included; the puck starts
+  each one from the default, whole notches, as the HID spec has it, so a
+  host that never sets it reads whole notches too.
 - **Stall hold** (`usb_app_drivers.cpp`), so the wheel never scrolls 120×
   too fast. In about a third of connections Windows was told that its
   request to set the multiplier had failed, though the puck had carried it
@@ -620,14 +621,18 @@ Plain commands, for tuning and diagnosis:
 | `EL` | the link log: the RF link's recent events, oldest first, each with how long ago (`make linklog`) |
 
 The link log keeps the last 256 events in RAM, so a lag or a revert to the
-controller's own lizard mode can be looked up after it happened: `down` (no
-reply for 300 ms), `up` (replies again, after how long), `off` (the
+controller's own lizard mode can be looked up after it happened: `down`
+(no reply for 300 ms), `up` (replies again, after how long), `off` (the
 controller said it is disconnecting), `stall` (the radio power-cycled to
 recover), `hop` (the session changed channel) and `bad` (a run of seconds
-that each lost at least 5 % of their polls: how many lost, how many of them
-CRC failures, the fewest fresh reports in a second and the weakest signal).
-Lost replies at a strong signal point at interference; at a weak one, at
-range. A reboot empties it.
+that each lost at least 5 % of their polls: how many lost, how many of
+them CRC failures, the fewest fresh reports in a second and the weakest
+signal). It also notes when the PC suspends the bus (`suspend`, saying
+whether it armed remote wake) and resumes it (`resume`), and when the
+wheel's Resolution Multiplier changes (`wheel`). Suspended with wake off,
+as in hibernate, the puck turns its radio off once the controllers are,
+since none could wake the PC. Lost replies at a strong signal point at
+interference; at a weak one, at range. A reboot empties it.
 
 ## Next
 

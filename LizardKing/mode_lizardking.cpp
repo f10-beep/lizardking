@@ -7,6 +7,7 @@
 #include "usb_tx.h"
 #include "haptics.h"
 #include "rf_link.h"
+#include "link_log.h"
 #include <Adafruit_TinyUSB.h>
 #include <Arduino.h>
 #include <math.h>
@@ -219,6 +220,15 @@ static void lkSetReport(uint8_t id, hid_report_type_t type, const uint8_t *buf,
 		s_wheelHiRes = buf[0] & 0x03;
 }
 
+// A host that sets the puck up again starts from the default, whole notches,
+// and sets the multiplier afterwards if it wants it. Kept across a new
+// setup, the puck would count 1/120 notches that the host reads as whole
+// ones.
+void tud_mount_cb()
+{
+	s_wheelHiRes = false;
+}
+
 // Interface 0 of the genuine pad only: the vendor 0x21 descriptor and the two
 // interrupt endpoints. xi_open() checks these bytes, including EP 0x81/0x02.
 #define LK_XI_LEN 40
@@ -337,6 +347,8 @@ static GamepadOut s_gp;
 static uint8_t s_sentMBtn, s_sentMod, s_sentKeys[6];
 static uint16_t s_sentMedia;
 static uint8_t s_sentSystem;
+// Sleep or Power acted, and the pads have not yet been let go (see hostOff)
+static bool s_settling;
 static float s_carryX, s_carryY, s_carryW;
 // the Guide button (see guideButton); the puck owns the key map switches
 // and the Guide follows the "KT" line
@@ -794,10 +806,16 @@ static bool guideHolds()
 	return s_guideBeat;
 }
 
+// the host gets nothing pressed and no motion
+static bool muted()
+{
+	return s_settling || guideHolds();
+}
+
 static void sendKeyboard(uint8_t mod, const uint8_t keys[6])
 {
 	static const uint8_t none[6] = {};
-	if (guideHolds()) {
+	if (muted()) {
 		mod = 0;
 		keys = none;
 	}
@@ -812,7 +830,7 @@ static void sendKeyboard(uint8_t mod, const uint8_t keys[6])
 
 static void sendMouse(uint8_t btn, int dx, int dy, int wheel)
 {
-	if (guideHolds())
+	if (muted())
 		btn = dx = dy = wheel = 0;
 	if (!dx && !dy && !wheel && btn == s_sentMBtn)
 		return;
@@ -823,7 +841,7 @@ static void sendMouse(uint8_t btn, int dx, int dy, int wheel)
 
 static void sendMedia(uint16_t usage)
 {
-	if (guideHolds())
+	if (muted())
 		usage = 0;
 	if (usage == s_sentMedia)
 		return;
@@ -833,7 +851,7 @@ static void sendMedia(uint16_t usage)
 
 static void sendSystem(uint8_t usage)
 {
-	if (guideHolds())
+	if (muted())
 		usage = 0;
 	if (usage == s_sentSystem)
 		return;
@@ -894,16 +912,14 @@ static void moveTick(int pad, float px, uint32_t now)
 	hapticTick(TONE_SIDE[pad]);
 }
 
+// Sends only what is still held: the send queue keeps the newest few, and to
+// a sleeping host even an empty mouse report is input that wakes it.
 static void releaseAll()
 {
 	static const uint8_t none[6] = {};
-	s_sentMod = 0xFF;
 	sendKeyboard(0, none);
-	s_sentMBtn = 0xFF;
 	sendMouse(0, 0, 0, 0);
-	s_sentMedia = 0xFFFF;
 	sendMedia(0);
-	s_sentSystem = 0xFF;
 	sendSystem(0);
 	memset(s_own, 0, sizeof s_own);
 	memset(s_an, 0, sizeof s_an);
@@ -1182,6 +1198,35 @@ void lkDumpKeymap()
 	memset(s_ksLast, 0xFF, sizeof s_ksLast);
 }
 
+// After Sleep or Power the host gets nothing until half a second after the
+// thumbs first leave both pads: the lift itself, and a thumb brushing a pad
+// on its way off, would wake it straight back up. Then the pads wake it, as
+// a mouse would. It ends then whatever is touched, so a PC that did not go
+// to sleep is never left without input. Only the pads: holding the
+// controller touches the grips and sticks.
+#define LK_SETTLE_MS 500
+
+static void hostOff(uint8_t usage)
+{
+	// the press last, so nothing after it is input that wakes the host
+	releaseAll();
+	sendSystem(usage);
+	sendSystem(0);
+	s_settling = true;
+}
+
+static void settle(const PuckInput &in, uint32_t now)
+{
+	static uint32_t liftMs;
+	if (!liftMs) {
+		if (!(in.buttons & (TB_LPADT | TB_RPADT | TB_LPADC | TB_RPADC)))
+			liftMs = now | 1;
+	} else if (now - liftMs >= LK_SETTLE_MS) {
+		liftMs = 0;
+		s_settling = false;
+	}
+}
+
 static void mediaStep()
 {
 	uint16_t usage = 0;
@@ -1193,11 +1238,12 @@ static void mediaStep()
 		if (!holdKey(pd.key) || millis() - pd.keyMs < SYS_HOLD_MS)
 			continue;
 		sys = pd.key == KM_POWER ? 1 : 2;
-		if (!s_sentSystem && !guideHolds())
+		if (!guideHolds())
 			hapticTone(TONE_SIDE[i], LK_BUMP_DB, LK_BUMP_DUR);
 	}
 	sendMedia(usage);
-	sendSystem(sys);
+	if (sys && !guideHolds())
+		hostOff(sys);
 }
 
 static void keyboardStep()
@@ -1583,7 +1629,9 @@ void LizardKingController::onReport45(int slot, const uint8_t *rep, bool fresh,
 				releaseAll();
 			s_slot = slot;
 		}
-		if (slot == s_slot)
+		if (slot == s_slot && s_settling)
+			settle(g_in[slot], now);
+		else if (slot == s_slot)
 			lkProcess(g_in[slot]);
 		const PuckInput &in = g_in[slot];
 		if (g_lkGyroTrace && slot == s_slot && fresh &&
@@ -1599,7 +1647,7 @@ void LizardKingController::emit(uint8_t slot, uint32_t generation,
 				const uint8_t *rep)
 {
 	(void)rep;
-	if ((int)slot != s_slot || guideHolds()) {
+	if ((int)slot != s_slot || muted()) {
 		xinputSubmit(slot, generation, 0, 0, 0, 0, 0, 0, 0);
 		return;
 	}
@@ -1652,6 +1700,11 @@ void LizardKingController::task()
 	XboxController::task();
 	guideDriveTask();
 	streamStatus(millis());
+	static bool hiRes;
+	if (s_wheelHiRes != hiRes) {
+		hiRes = s_wheelHiRes;
+		linkLog(LE_WHEEL, 0, hiRes);
+	}
 	if (s_bumpAgainAt && (int32_t)(millis() - s_bumpAgainAt) >= 0) {
 		s_bumpAgainAt = 0;
 		bumpBoth();

@@ -21,6 +21,7 @@ using namespace Adafruit_LittleFS_Namespace;
 #include "wake_hid.h"
 #include "status_led.h"
 #include "usb_tx.h"
+#include "link_log.h"
 #include <stdio.h>
 
 #if CFG_TUD_HID < 4
@@ -147,6 +148,50 @@ void setup()
 	watchdogStart();
 }
 
+// set from TinyUSB's task, logged from the loop's
+static volatile bool s_wakeArmed, s_suspendNew, s_resumeNew;
+
+void tud_suspend_cb(bool remote_wakeup_en)
+{
+	s_wakeArmed = remote_wakeup_en;
+	s_suspendNew = true;
+}
+
+void tud_resume_cb()
+{
+	s_resumeNew = true;
+}
+
+static void logUsb()
+{
+	if (s_suspendNew) {
+		s_suspendNew = false;
+		linkLog(LE_SUSPEND, 0, s_wakeArmed);
+	}
+	if (s_resumeNew) {
+		s_resumeNew = false;
+		linkLog(LE_RESUME, 0);
+	}
+}
+
+// A host that suspends the bus without arming remote wake (hibernate, or
+// shut down with its USB ports still powered) can't be woken by a
+// controller, so once hapticTask has powered the controllers off the radio
+// has nothing left to do. A suspended device may draw 2.5 mA; the radio and
+// a busy loop draw several times that, from a laptop's battery.
+static bool dormant()
+{
+	static uint32_t since;
+	if (!USBDevice.suspended() || s_wakeArmed) {
+		since = 0;
+		return false;
+	}
+	if (!since)
+		since = millis() | 1;
+	// the power-off still needs the radio to reach the controllers
+	return millis() - since >= SUSPEND_OFF_MS + 2000;
+}
+
 void loop()
 {
 	NRF_WDT->RR[0] = WDT_RR_RR_Reload;
@@ -155,6 +200,13 @@ void loop()
 		saveBonds();
 	}
 	cfgTask();
+	logUsb();
+	if (dormant()) {
+		NRF_RADIO->TASKS_DISABLE = 1;
+		// the core's idle task sleeps the CPU meanwhile
+		delay(20);
+		return;
+	}
 	g_active->task();
 	usbStallTask();
 	serialConsolePoll();
