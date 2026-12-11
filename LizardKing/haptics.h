@@ -74,17 +74,6 @@ void relayClearSlot(uint8_t slot);
 // controller-internal; OpenPuck relays no haptics in that state). PUCK modes (STEAM/LIZARD) are not steered:
 // Steam writes id9 itself there, and driving it from the puck side fought those writes.
 #define LIZKEEP_MS 2000u
-// Autonomous controller power-off on host sleep (see hapticTask). 1 = power the controllers off once the
-// USB suspend has persisted SUSPEND_OFF_MS (default -- what the real puck does, so the controllers don't sit
-// awake draining while the host sleeps). 0 = leave them on.
-//
-// TRADE-OFF, deliberate: with this ON the controller is off while the host sleeps, so the short-Steam-press
-// remote-wakeup gesture in rf_link (guarded on USBDevice.suspended()) can no longer be sent from it. Waking
-// the host from the controller then goes through the OTHER path: pressing Steam on a powered-off controller
-// turns it back on, the link comes up, and the reconnect-wake in rfConnStep issues the remote wakeup. Same
-// physical gesture; the power-off fires once per suspend so the returning controller is not shut off again.
-// Turn this OFF (console "SO") if a controller must stay awake through host sleep. Persisted.
-extern uint8_t g_suspendOff;
 extern uint8_t g_relayOp; // relay frame opcode (E3 poll)
 
 // relay the controller power-off (0x9F "off!"), burst x3. Steam's per-interface 0x9F passes that slot so

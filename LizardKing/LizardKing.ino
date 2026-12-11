@@ -162,6 +162,11 @@ void tud_resume_cb()
 	s_resumeNew = true;
 }
 
+bool usbWakeArmed()
+{
+	return USBDevice.suspended() && s_wakeArmed;
+}
+
 static void logUsb()
 {
 	if (s_suspendNew) {
@@ -182,7 +187,7 @@ static void logUsb()
 static bool dormant()
 {
 	static uint32_t since;
-	if (!USBDevice.suspended() || s_wakeArmed) {
+	if (!USBDevice.suspended() || usbWakeArmed()) {
 		since = 0;
 		return false;
 	}

@@ -14,15 +14,13 @@ uint32_t g_pollUs = POLL_US_DEFAULT;
 #define CFG_FILE "/cfg.bin"
 // Every install wipes the file system, so the layout needn't stay compatible:
 // a file with another magic is ignored and rewritten with the defaults.
-#define CFG_MAGIC 0x1C
+#define CFG_MAGIC 0x1D
 struct Cfg {
 	uint8_t magic;
 	// host-rumble strength as percent/2, so 500% fits a byte
 	uint8_t rumbScale2;
 	// RUMBLE_STYLE_*
 	uint8_t rumbleStyle;
-	// power the controllers off on host sleep (see g_suspendOff), 0/1
-	uint8_t suspendOff;
 	uint8_t ext[CFG_EXT_STORAGE_BYTES];
 };
 
@@ -48,11 +46,7 @@ void saveCfg()
 
 static void writeCfg()
 {
-	Cfg c = { CFG_MAGIC,
-		  (uint8_t)(g_rumbleScale / 2),
-		  g_rumbleStyle,
-		  g_suspendOff,
-		  {} };
+	Cfg c = { CFG_MAGIC, (uint8_t)(g_rumbleScale / 2), g_rumbleStyle, {} };
 	memcpy(c.ext, g_cfgExt, sizeof c.ext);
 	InternalFS.remove(CFG_FILE);
 	File f(InternalFS);
@@ -89,8 +83,6 @@ void loadCfg()
 				g_rumbleScale = pct;
 			if (c.rumbleStyle <= RUMBLE_STYLE_MAX)
 				g_rumbleStyle = c.rumbleStyle;
-			if (c.suspendOff <= 1)
-				g_suspendOff = c.suspendOff;
 			return;
 		}
 	}

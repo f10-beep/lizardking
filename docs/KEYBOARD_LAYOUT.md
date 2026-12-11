@@ -194,7 +194,8 @@ other thumb changing page or lifting. Windows treats them as the PC's own
 buttons: Sleep sleeps, Power does what the power button is set to do.
 After either, the PC hears nothing from the controller until half a
 second after the thumbs leave both pads, or the thumb leaving the pad
-would wake it straight back up. Then the pads wake it, as a mouse would.
+would wake it straight back up. Then the pads wake it, as a mouse would,
+if the PC lets a mouse wake it.
 
 ```
    left pad              right pad

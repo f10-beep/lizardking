@@ -52,6 +52,14 @@ One composite device, USB ID `1209:4C5A` (allocated by pid.codes):
   flashes bright when it wakes the PC. A bright blinking blue LED on
   SuperMini boards is the charger's, with no battery attached; firmware
   can't reach it.
+- **The PC decides how it wakes.** A PC that suspends the puck lets it
+  wake it or not, and the puck does as it says. Allowed, the controller
+  stays on, until its own idle power-off, and any input wakes the PC, as
+  a mouse would. Not allowed (hibernate, and many laptops' standby,
+  where no USB mouse may wake them either), the puck turns the
+  controller off after a minute and then its radio, and the power button
+  wakes the PC. On Windows, the Xbox controller driver keeps a sleeping
+  PC from suspending the puck at all, so there the pads always wake it.
 - **Lost the controller? Reinstall.** Recovery is the install path; there
   is no other mode switch.
 - Steam Input is optional: on, it remaps the gamepad per game; off (per
@@ -616,7 +624,6 @@ Plain commands, for tuning and diagnosis:
 | `RS<pct>` | host-rumble strength, persisted |
 | `RY<n>` | host-rumble style, persisted |
 | `TR` | a test buzz at the current style and strength |
-| `SO` | power the controllers off on host sleep, on or off, persisted |
 | `UP` | reprints the boot line, with why the puck last reset (`watchdog` is a hang it recovered from) |
 | `EL` | the link log: the RF link's recent events, oldest first, each with how long ago (`make linklog`) |
 
@@ -628,11 +635,10 @@ recover), `hop` (the session changed channel) and `bad` (a run of seconds
 that each lost at least 5 % of their polls: how many lost, how many of
 them CRC failures, the fewest fresh reports in a second and the weakest
 signal). It also notes when the PC suspends the bus (`suspend`, saying
-whether it armed remote wake) and resumes it (`resume`), and when the
-wheel's Resolution Multiplier changes (`wheel`). Suspended with wake off,
-as in hibernate, the puck turns its radio off once the controllers are,
-since none could wake the PC. Lost replies at a strong signal point at
-interference; at a weak one, at range. A reboot empties it.
+whether it armed remote wake) and resumes it (`resume`), when the puck
+wakes it (`wake`), and when the wheel's Resolution Multiplier changes (`wheel`). Lost replies at a strong
+signal point at interference; at a weak one, at range. A reboot empties
+it.
 
 ## Next
 

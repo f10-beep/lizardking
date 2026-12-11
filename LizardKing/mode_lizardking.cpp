@@ -8,6 +8,7 @@
 #include "haptics.h"
 #include "rf_link.h"
 #include "link_log.h"
+#include "status_led.h"
 #include <Adafruit_TinyUSB.h>
 #include <Arduino.h>
 #include <math.h>
@@ -812,6 +813,24 @@ static bool muted()
 	return s_settling || guideHolds();
 }
 
+// Input for a host that suspended the bus and armed remote wake wakes it
+// first, as a mouse would; the report waits in the send queue meanwhile.
+static void wakeHost()
+{
+	static uint32_t lastMs;
+	if (!usbWakeArmed() || millis() - lastMs < 100)
+		return;
+	lastMs = millis();
+	USBDevice.remoteWakeup();
+	ledWakePulse();
+}
+
+static void send(uint8_t rid, const void *data, uint16_t len)
+{
+	wakeHost();
+	usbTxHid(&g_lkHid, rid, data, len);
+}
+
 static void sendKeyboard(uint8_t mod, const uint8_t keys[6])
 {
 	static const uint8_t none[6] = {};
@@ -825,7 +844,7 @@ static void sendKeyboard(uint8_t mod, const uint8_t keys[6])
 	memcpy(s_sentKeys, keys, 6);
 	uint8_t rep[8] = { mod,	    0,	     keys[0], keys[1],
 			   keys[2], keys[3], keys[4], keys[5] };
-	usbTxHid(&g_lkHid, RID_KBD, rep, sizeof rep);
+	send(RID_KBD, rep, sizeof rep);
 }
 
 static void sendMouse(uint8_t btn, int dx, int dy, int wheel)
@@ -836,7 +855,7 @@ static void sendMouse(uint8_t btn, int dx, int dy, int wheel)
 		return;
 	s_sentMBtn = btn;
 	int8_t m[4] = { (int8_t)btn, (int8_t)dx, (int8_t)dy, (int8_t)wheel };
-	usbTxHid(&g_lkHid, RID_MOUSE, m, sizeof m);
+	send(RID_MOUSE, m, sizeof m);
 }
 
 static void sendMedia(uint16_t usage)
@@ -846,7 +865,7 @@ static void sendMedia(uint16_t usage)
 	if (usage == s_sentMedia)
 		return;
 	s_sentMedia = usage;
-	usbTxHid(&g_lkHid, RID_MEDIA, &usage, sizeof usage);
+	send(RID_MEDIA, &usage, sizeof usage);
 }
 
 static void sendSystem(uint8_t usage)
@@ -856,7 +875,7 @@ static void sendSystem(uint8_t usage)
 	if (usage == s_sentSystem)
 		return;
 	s_sentSystem = usage;
-	usbTxHid(&g_lkHid, RID_SYSTEM, &usage, sizeof usage);
+	send(RID_SYSTEM, &usage, sizeof usage);
 }
 
 static void haptic(uint8_t rid, const uint8_t *p, uint8_t n)
@@ -1643,6 +1662,14 @@ void LizardKingController::onReport45(int slot, const uint8_t *rep, bool fresh,
 	XboxController::onReport45(slot, rep, fresh, bodyTlen);
 }
 
+// The sticks report their resting noise to the gamepad, as a game expects, so
+// only movement past rest is input that wakes the host.
+static bool gamepadMoved(const GamepadOut &g)
+{
+	return g.btn || g.lt > LK_TRIG_REST || g.rt > LK_TRIG_REST ||
+	       stickActive(g.lx, g.ly) || stickActive(g.rx, g.ry);
+}
+
 void LizardKingController::emit(uint8_t slot, uint32_t generation,
 				const uint8_t *rep)
 {
@@ -1650,6 +1677,12 @@ void LizardKingController::emit(uint8_t slot, uint32_t generation,
 	if ((int)slot != s_slot || muted()) {
 		xinputSubmit(slot, generation, 0, 0, 0, 0, 0, 0, 0);
 		return;
+	}
+	static GamepadOut sent;
+	if (memcmp(&s_gp, &sent, sizeof sent)) {
+		sent = s_gp;
+		if (gamepadMoved(s_gp))
+			wakeHost();
 	}
 	xinputSubmit(slot, generation, s_gp.btn, s_gp.lt, s_gp.rt, s_gp.lx,
 		     s_gp.ly, s_gp.rx, s_gp.ry);

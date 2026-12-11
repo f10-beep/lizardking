@@ -119,7 +119,6 @@ static void tildeCommand(const char *a)
 //   RS<pct>   host-rumble strength, persisted
 //   RY<n>     host-rumble style (RUMBLE_STYLE_*), persisted
 //   TR        a test buzz at the current style and strength
-//   SO        power the controllers off on host sleep, persisted
 //   UP        reprint the boot line, with why the puck last reset
 //   EL        the RF link's recent events (link_log.h), oldest first
 //   BD        each bond as a line for seed_bond.h (dev: copying a bond)
@@ -173,15 +172,6 @@ void serialConsolePoll()
 			hapticTestRumble();
 			Serial.printf("# test rumble (style %u, %u%%)\n",
 				      g_rumbleStyle, g_rumbleScale);
-		} else if (!strcmp(line, "SO")) {
-			// off keeps the controller's Steam-press remote wake
-			// usable through host sleep (see g_suspendOff)
-			g_suspendOff = !g_suspendOff;
-			saveCfg();
-			Serial.printf(
-				"# power off controllers on host sleep (>%ums) %s\n",
-				(unsigned)SUSPEND_OFF_MS,
-				g_suspendOff ? "ON" : "off");
 		} else if (!strcmp(line, "UP")) {
 			printBoot();
 		} else if (!strcmp(line, "EL")) {

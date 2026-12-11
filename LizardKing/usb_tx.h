@@ -28,6 +28,10 @@ void usbTxHid(Adafruit_USBD_HID *hid, uint8_t rid, const void *data,
 // Kept for call-site stability; no longer does anything (the drain runs from loop() via usbTxPump). Call once.
 void usbTxBegin(void);
 
+// The bus is suspended and the host armed remote wake: it wants to be woken
+// by input, as it would be by a mouse.
+bool usbWakeArmed(void);
+
 // Drain all pending sends (HID rings + registered non-HID drains). MUST be called from loop() once per
 // iteration -- sends run in loop() context, sequentially with the RF poll, so they never interrupt its
 // timing-critical RX windows (which is what off-loop drain contexts did, dropping controllers).

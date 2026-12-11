@@ -31,7 +31,7 @@ void linkLog(LinkEvent kind, uint8_t slot, uint32_t a, uint16_t b)
 {
 	// a controller powering off says so several times
 	const Entry &last = s_ring[(s_total - 1) % RING];
-	if (s_total && last.kind == kind && last.x == slot &&
+	if (s_total && last.kind == kind && last.x == slot && last.a == a &&
 	    millis() - last.ms < 1000)
 		return;
 	Entry &e = push(kind);
@@ -83,8 +83,8 @@ void linkLogDump()
 }
 
 static const char *const NAMES[] = {
-	"bad", "down",	  "up",	    "off",   "stall",
-	"hop", "suspend", "resume", "wheel",
+	"bad", "down",	  "up",	    "off",  "stall",
+	"hop", "suspend", "resume", "wake", "wheel",
 };
 
 void linkLogPump()
@@ -129,6 +129,7 @@ void linkLogPump()
 			Serial.printf(" wake %s\n", e.a ? "armed" : "off");
 			break;
 		case LE_RESUME:
+		case LE_WAKE:
 			Serial.println();
 			break;
 		case LE_WHEEL:

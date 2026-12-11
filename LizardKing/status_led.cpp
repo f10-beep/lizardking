@@ -1,5 +1,6 @@
 #include "status_led.h"
 #include "rf_link.h"
+#include "link_log.h"
 #include <Arduino.h>
 
 #if defined(OPK_BOARD_MDBT50Q_CX_40)
@@ -50,6 +51,7 @@ void ledWakePulse()
 
 	// light immediately at the remoteWakeup() call site, not on the next loop
 	ledLevel(255);
+	linkLog(LE_WAKE, 0);
 }
 
 void ledTask()

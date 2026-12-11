@@ -15,9 +15,6 @@
 #include <string.h>
 
 uint8_t g_relayOp = 0xE3; // E3 poll
-// Power the controllers off when host sleep persists (see haptics.h for the wake trade-off). Persisted;
-// console "SO" toggles.
-uint8_t g_suspendOff = 1;
 // Host-rumble shaping (persisted in cfg.bin; console "RS<pct>" / "RY<n>").
 uint16_t g_rumbleScale = RUMBLE_SCALE_PCT;
 uint8_t g_rumbleStyle = RUMBLE_STYLE_NORMAL;
@@ -610,11 +607,10 @@ void hapticTask()
 	}
 	if (!susp)
 		suspArmed = false;
-	// g_suspendOff: opt out of the power-off entirely -- keeps the controller awake through host sleep so its
-	// short-Steam-press remote wakeup stays available (see haptics.h). Disarm either way so re-enabling it
-	// mid-suspend can't fire late.
+	// A host that armed remote wake wants input to wake it, so the controllers
+	// stay on, until their own idle power-off, like a wireless mouse.
 	if (suspArmed && vbus && (millis() - suspSinceMs) >= SUSPEND_OFF_MS) {
-		if (g_suspendOff)
+		if (!usbWakeArmed())
 			hapticSendShutdown();
 		suspArmed = false; // fire once per suspend
 	}

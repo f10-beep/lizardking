@@ -19,6 +19,8 @@ enum LinkEvent : uint8_t {
 	// the host suspended the bus; a = remote wake armed
 	LE_SUSPEND,
 	LE_RESUME,
+	// the puck signalled the suspended host to wake
+	LE_WAKE,
 	// the wheel's Resolution Multiplier changed; a = 1/120 notches
 	LE_WHEEL,
 };
