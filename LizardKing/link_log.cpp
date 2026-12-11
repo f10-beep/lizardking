@@ -111,8 +111,11 @@ void linkLogPump()
 				(unsigned long)e.a, e.b, e.c, e.d, e.x);
 			break;
 		case LE_UP:
-			Serial.printf(" slot%u, down %lums\n", e.x,
-				      (unsigned long)e.a);
+			if (e.a)
+				Serial.printf(" slot%u, down %lums\n", e.x,
+					      (unsigned long)e.a);
+			else
+				Serial.printf(" slot%u, first connect\n", e.x);
 			break;
 		case LE_OFF:
 			Serial.printf(" slot%u others=%lu\n", e.x,

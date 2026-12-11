@@ -6,6 +6,9 @@
 param(
 	[string[]]$Lines = @(),
 	[switch]$Keymap,
+	# the replies to print: the puck also logs on its own (each haptic it
+	# sends is a "# TX" line), which a dump would otherwise pick up
+	[string]$Reply = '# ',
 	# TinyUSB's hid.h, for the HID_KEY_* codes the key map names
 	[string]$HidHeader
 )
@@ -27,8 +30,7 @@ try {
 		$port.Write("$line`n")
 		Start-Sleep -Milliseconds 20
 	}
-	# the puck's replies, until 300 ms pass without one; its live feed for
-	# the Guide is left out
+	# the puck's replies, until 300 ms pass without one
 	$port.ReadTimeout = 50
 	$quiet = [Diagnostics.Stopwatch]::StartNew()
 	while ($quiet.ElapsedMilliseconds -lt 300) {
@@ -37,7 +39,7 @@ try {
 		} catch [TimeoutException] {
 			continue
 		}
-		if ($line -like '# *') {
+		if ($line.StartsWith($Reply)) {
 			$line.TrimEnd()
 			$quiet.Restart()
 		}

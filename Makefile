@@ -176,4 +176,4 @@ tune:
 # back at a lag after it happened
 linklog:
 	powershell -NoProfile -ExecutionPolicy Bypass -File tools/tune.ps1 \
-		-Lines EL
+		-Lines EL -Reply '# EL'
