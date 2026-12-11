@@ -14,8 +14,6 @@ pass.
 - **Pairing without Steam.** Steam writes the bond to both the puck and
   the wired controller. Capturing what it sends the controller would let
   the Guide pair by itself and Steam mode go away entirely.
-- **First CI run.** The build workflow has only been checked locally (a
-  fresh-clone build); watch its first run on GitHub.
 
 ## Product
 
@@ -55,6 +53,14 @@ Launch feature (in the first release): gyro aiming.
   and the controller keeps one bond, so it must be copied, never
   re-paired. Which puck wins, the ways to choose and copy, and what to
   try next: docs/MULTI_PUCK.md.
+- **Wake on other PCs.** A PC that suspends the puck and allows wake keeps
+  the controller on, and input wakes it (docs/DESIGN.md). Only Windows has
+  shown that path, and only with the Xbox function disabled: try a Linux
+  or macOS standby.
+- **The Guide letting go of the port while the PC sleeps.** Windows idles
+  the serial port, and so the puck, only with no handle open on it. The
+  Xbox driver keeps the puck awake through standby today, so it changes
+  nothing yet; it matters where nothing else holds the puck.
 - **Keeping a tuned key map or constant through a reboot.** The console
   already changes both live (`~K`, `~T`); saving them to the puck's flash
   would let an owner keep a customization. Likely a popular request once
