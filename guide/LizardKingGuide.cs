@@ -10,7 +10,7 @@
 //            use it. A medium press of the Guide button opens it, any
 //            Guide press closes it.
 //   Key map  the keyboard overlay, shown while the Guide is closed and both
-//            thumbs are on the pads (Guide + right pad click).
+//            thumbs are on the pads (Guide + A).
 //
 // While the Guide window is up it is a practice space: the puck sends the
 // PC nothing, everything goes to the Guide alone, held by a heartbeat ("~g"
@@ -27,7 +27,9 @@
 //
 // Started from the puck's drive it asks to install, copies itself to the
 // per-user folder and runs from there; not installed, it removes that copy
-// when it quits.
+// when it quits. Installed, it follows the puck: connecting to one with a
+// newer Guide ("KV" carries the version), it asks for the drive ("~d") and
+// starts the copy there, which takes its place.
 //
 // Build: guide/build.cmd (with Gpu.cs). --demo cycles fake states without
 // a puck.
@@ -78,14 +80,14 @@ namespace LizardKing
 	// triggers 0..31, sticks and pad positions -32..32 (y up); Own0..2 the
 	// held buttons each layer owns, by where they were pressed; MX, MY the
 	// pointer's travel in counts (y up), MW the wheel's in sixteenths of a
-	// notch, both wrapping at 16 bits; Straight the pointer's motion, 0
-	// (fine, or no thumb) to 31 (1:1). Ball and Wheel are the pads'
+	// notch, both wrapping at 16 bits; StraightR, StraightL each pad's
+	// motion, 0 (fine, or no thumb) to 31 (1:1). Ball and Wheel are the pads'
 	// surfaces as drawn (see MouseMotion).
 	struct InputState
 	{
 		public uint Buttons, Own0, Own1;
 		public int LT, RT, LX, LY, RX, RY, LPX, LPY, RPX, RPY;
-		public int MX, MY, MW, Straight;
+		public int MX, MY, MW, StraightR, StraightL;
 		public MouseMotion.Surface Ball, Wheel;
 
 		public uint Own(int layer)
@@ -705,12 +707,39 @@ namespace LizardKing
 				foreach (string port in FindPorts()) {
 					try {
 						Session(port);
+						if (outdated)
+							Update();
 					} catch (Exception) {
 						// unplugged, or held by another program
 					}
 				}
 				app.Post(delegate { app.OnDisconnected(); });
 				Thread.Sleep(1000);
+			}
+		}
+
+		// the puck carries a newer Guide; tried once, so a failed update
+		// leaves this one working
+		bool outdated, tried;
+
+		// The puck shows its drive once the port is closed, and hides it
+		// when a Guide connects: stay off the port until the new copy has
+		// replaced this one, which ends this process.
+		void Update()
+		{
+			outdated = false;
+			tried = true;
+			for (int i = 0; i < 100; i++) {
+				string exe = Install.OnDrive();
+				if (exe != null) {
+					var psi = new ProcessStartInfo(exe, "--update");
+					psi.UseShellExecute = false;
+					psi.WorkingDirectory = Environment.SystemDirectory;
+					Process.Start(psi);
+					Thread.Sleep(15000);
+					return;
+				}
+				Thread.Sleep(100);
 			}
 		}
 
@@ -763,6 +792,12 @@ namespace LizardKing
 						}
 						line.Clear();
 					}
+					if (outdated) {
+						Write(h, "~d\n");
+						// let the puck read it before the port closes
+						Thread.Sleep(100);
+						return;
+					}
 				}
 			}
 		}
@@ -812,11 +847,12 @@ namespace LizardKing
 				inp.Own1 = Convert.ToUInt32(f[13], 16);
 				// a firmware of another build may send other mouse
 				// fields: the buttons and sticks still light
-				if (f.Length == 18) {
+				if (f.Length == 19) {
 					inp.MX = int.Parse(f[14]);
 					inp.MY = int.Parse(f[15]);
 					inp.MW = int.Parse(f[16]);
-					inp.Straight = int.Parse(f[17]);
+					inp.StraightR = int.Parse(f[17]);
+					inp.StraightL = int.Parse(f[18]);
 				}
 				Hand(inp, null);
 			} else if (f[0] == "KT" && f.Length == 9) {
@@ -830,6 +866,8 @@ namespace LizardKing
 				st.Dev = f[7] == "1";
 				st.Serial = f[8];
 				app.Post(delegate { app.OnStatus(st); });
+			} else if (f[0] == "KV" && f.Length == 2) {
+				outdated = !tried && Install.OlderThan(f[1]);
 			} else if (f.Length == 1 && f[0] == "KG") {
 				app.Post(delegate { app.ToggleGuide(); });
 			}
@@ -871,12 +909,13 @@ namespace LizardKing
 				// the wheel turning back and forth, and the pointer
 				// swept by a thumb on the right pad, slow then fast
 				inp.MW = (int)(400 * Math.Sin(t * 0.8));
+				inp.StraightL = (int)(31 * Math.Abs(Math.Cos(t * 0.8)));
 				if (t % 6 < 4) {
 					inp.Buttons |= Btn.RPadT;
 					double r = t % 6 < 2 ? 30 : 900;
 					inp.MX = (int)(r * Math.Cos(t * 3));
 					inp.MY = (int)(r * Math.Sin(t * 3));
-					inp.Straight = t % 6 < 2 ? 0 : 31;
+					inp.StraightR = t % 6 < 2 ? 0 : 31;
 				}
 				app.Post(delegate { app.OnInput(inp); });
 				Thread.Sleep(16);
@@ -1495,7 +1534,7 @@ namespace LizardKing
 					 GridSize.Height + 44 + HeaderH - TitleTuck);
 		}
 
-		// the puck owns the size (Guide + left pad click)
+		// the puck owns the size (Guide + X)
 		public bool Small
 		{
 			set {
@@ -1508,7 +1547,7 @@ namespace LizardKing
 			}
 		}
 
-		// the puck owns the position (Guide + right pad click)
+		// the puck owns the position (Guide + A)
 		public bool Low
 		{
 			set {
@@ -1571,8 +1610,8 @@ namespace LizardKing
 				return;
 			}
 			TitleBar.Paint(g, ClientSize.Width, "Key map", status,
-				       new[] { low ? "Guide + right pad: move up" :
-						     "Guide + right pad: move down" });
+				       new[] { low ? "Guide + A: move up" :
+						     "Guide + A: move down" });
 			g.TranslateTransform(0, HeaderH - TitleTuck);
 			PaintKeys(g, Large, true, true, 1);
 		}
@@ -1819,7 +1858,7 @@ namespace LizardKing
 		// on the right pad as the one they are, and the wheel on the left
 		// (see MouseMotion). Dots for the pointer, ribs for the wheel; lit
 		// while the thumb is on the pad, since the output's own bursts
-		// flicker too fast to light by. The pointer's inner zone, best for
+		// flicker too fast to light by. The inner zone, best for
 		// fine motion, is two thirds of the pad while it moves fine and
 		// shrinks to one third at 1:1, which the band shows best.
 		static void MouseSurface(Graphics g, bool right, InputState inp,
@@ -1828,11 +1867,12 @@ namespace LizardKing
 		{
 			var m = right ? inp.Ball : inp.Wheel;
 			var c = inp.Has(right ? Btn.RPadT : Btn.LPadT) ? hiLine : hidden;
-			float side = 208 - (right ? inp.Straight * 104f / 31 : 0);
+			float side = 208 -
+				     (right ? inp.StraightR : inp.StraightL) * 104f / 31;
 			var st = g.Save();
 			using (var pad = RoundRect(0, 0, 312, 312, 34))
 			using (var inner = RoundRect(0, 0, side, side, 20))
-			using (var edge = new Pen(hidden, right ? 8 : 2.5f)) {
+			using (var edge = new Pen(hidden, 8)) {
 				g.SetClip(pad, CombineMode.Intersect);
 				var all = g.Save();
 				g.SetClip(inner, CombineMode.Exclude);
@@ -2377,13 +2417,13 @@ namespace LizardKing
 			var chords = new[] {
 				"Guide: close",
 				// each says what it will do now
-				new[] { "Guide + left pad: show key map",
-					"Guide + left pad: small key map",
-					"Guide + left pad: hide key map" }
+				new[] { "Guide + X: show key map",
+					"Guide + X: small key map",
+					"Guide + X: hide key map" }
 					[status.KeymapSize % 3],
-				status.KeymapLow ? "Guide + right pad: key map up" :
-						   "Guide + right pad: key map down",
-				"Guide + Back: controller off",
+				status.KeymapLow ? "Guide + A: key map up" :
+						   "Guide + A: key map down",
+				"Guide + Y: controller off",
 			};
 			// a puck tuned from the console isn't showing what ships
 			TitleBar.Paint(g, ClientSize.Width,
@@ -2772,6 +2812,45 @@ namespace LizardKing
 			}
 		}
 
+		// Its file on the puck's drive: "LizardKing Guide 1.3.0.exe". That
+		// name is where an installed copy's version comes from.
+		const string DriveName = "LizardKing Guide ";
+		const string DriveLabel = "LIZARDKING";
+
+		// the Guide on a puck's drive, while one is showing
+		public static string OnDrive()
+		{
+			foreach (var d in DriveInfo.GetDrives()) {
+				try {
+					if (d.DriveType != DriveType.Removable ||
+					    !d.IsReady || d.VolumeLabel != DriveLabel)
+						continue;
+					var f = Directory.GetFiles(d.Name, DriveName + "*.exe");
+					if (f.Length > 0)
+						return f[0];
+				} catch (IOException) {
+					// gone between the checks
+				}
+			}
+			return null;
+		}
+
+		// Whether this is the installed copy, from a release before this
+		// one. A dev build's version isn't a number: it never replaces a
+		// Guide by itself, and any release replaces it.
+		public static bool OlderThan(string release)
+		{
+			Version theirs, ours;
+			if (!IsUserCopy || !Installed ||
+			    !Version.TryParse(release, out theirs))
+				return false;
+			using (var k = Registry.CurrentUser.OpenSubKey(AppsKey))
+				return k == null ||
+				       !Version.TryParse(k.GetValue("DisplayVersion") as string,
+							 out ours) ||
+				       ours < theirs;
+		}
+
 		// Starts at sign-in, and is listed in Settings > Apps, whose
 		// Uninstall runs UninstallString.
 		public static void Register()
@@ -2781,6 +2860,10 @@ namespace LizardKing
 				k.SetValue(RunName, exe);
 			using (var k = Registry.CurrentUser.CreateSubKey(AppsKey)) {
 				k.SetValue("DisplayName", "LizardKing Guide");
+				k.SetValue("DisplayVersion",
+					   Path.GetFileNameWithoutExtension(
+						   Application.ExecutablePath)
+						   .Replace(DriveName, ""));
 				k.SetValue("Publisher", "LizardKing");
 				k.SetValue("DisplayIcon", Exe);
 				k.SetValue("InstallLocation", Dir);
@@ -2795,13 +2878,23 @@ namespace LizardKing
 
 		// The drive's files are read-only and a copy keeps that flag, so an
 		// earlier copy would refuse to be overwritten: clear it on both
-		// ends.
+		// ends. A copy that has just quit holds its file a moment longer
+		// than its mutex, and a virus scanner may too: keep trying for 3 s.
 		public static void Copy()
 		{
 			Directory.CreateDirectory(Dir);
 			if (File.Exists(Exe))
 				File.SetAttributes(Exe, FileAttributes.Normal);
-			File.Copy(Application.ExecutablePath, Exe, true);
+			for (int left = 30;; left--) {
+				try {
+					File.Copy(Application.ExecutablePath, Exe, true);
+					break;
+				} catch (IOException) {
+					if (left == 0)
+						throw;
+				}
+				Thread.Sleep(100);
+			}
 			File.SetAttributes(Exe, FileAttributes.Normal);
 		}
 
@@ -3060,6 +3153,7 @@ namespace LizardKing
 			Application.EnableVisualStyles();
 			bool demo = Array.IndexOf(args, "--demo") >= 0;
 			bool open = Array.IndexOf(args, "--open") >= 0;
+			bool update = Array.IndexOf(args, "--update") >= 0;
 
 			// A newer launch (an update, a dev build) takes over from a
 			// running copy instead of competing for the serial port.
@@ -3101,7 +3195,9 @@ namespace LizardKing
 					if (install)
 						Install.Register();
 					mutex.ReleaseMutex();
-					Process.Start(Install.Exe, "--open");
+					// opened by hand it starts with the Guide up; an
+					// update doesn't cover the screen uninvited
+					Process.Start(Install.Exe, update ? "" : "--open");
 				} catch (Exception ex) {
 					MessageBox.Show("Could not start the Guide:\n" +
 							ex.Message, "LizardKing Guide");

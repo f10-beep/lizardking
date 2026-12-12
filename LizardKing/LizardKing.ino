@@ -10,6 +10,8 @@ using namespace Adafruit_LittleFS_Namespace;
 #include "build_info.h"
 #include "identity.h"
 #include "bonds.h"
+#include "install.h"
+#include "pairing.h"
 #include "radio.h"
 #include "controllers.h"
 #include "haptics.h"
@@ -108,18 +110,17 @@ void setup()
 	for (int s = 0; s < NSLOT; s++)
 		rfGenSessionAddr(s);
 	InternalFS.begin();
-	wipeOnFreshInstall();
+	bool freshInstall = finishInstall();
 	loadCfg();
 	rfApplyStartupLastGoodChannel();
 	loadBonds();
+	g_usbMode = pairingBoot(freshInstall) ? MODE_STEAM : MODE_LIZARDKING;
 	// Steam mode's keyboard/mouse fallback while Steam is closed
 	defaultLizardMap();
 	// session addresses derive from each bond's UUID, stable across reboots
 	for (int s = 0; s < NSLOT; s++)
 		if (g_slot[s].used)
 			rfGenSessionAddr(s);
-	// unpaired (a fresh install) boots into Steam mode, ready to pair
-	g_usbMode = bondedSlotCount() ? MODE_LIZARDKING : MODE_STEAM;
 
 	g_xbox = !modeIsPuck(g_usbMode);
 	g_active = controllerFor(g_usbMode);
@@ -193,6 +194,7 @@ void loop()
 		g_dirty = false;
 		saveBonds();
 	}
+	pairingTask();
 	cfgTask();
 	logUsb();
 	if (dormant()) {

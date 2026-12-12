@@ -86,16 +86,38 @@ app.
 
 ## Install
 
-1. Download `LizardKing.uf2` from the latest release.
+1. Download `LizardKing-<version>.uf2` from the latest release.
 2. Double-tap the board's reset button: a drive appears. Copy the file onto
-   it. The board restarts unpaired.
+   it. The board restarts, ready to pair: its LED blinks. (Coming from
+   OpenPuck it keeps its pairing, and starts as LizardKing right away.)
 3. Plug the puck and the controller into the PC and, with Steam running,
-   pair as you would with Valve's puck. Pair every controller you want now.
-4. Unplug the puck and plug it back in: it starts as LizardKing.
+   pair as you would with Valve's puck.
+4. Unplug the controller and turn it on. Once it connects, the puck restarts
+   as LizardKing.
 5. Hold the controller's Steam button for half a second: the guide drive
-   appears. Start `LizardKing Guide.exe` from it to learn the layout.
+   appears. Start `LizardKing Guide` from it to learn the layout.
 
-Lost or replaced a controller? Install again: every install starts unpaired.
+Steam Input is optional. Leave it on to remap the gamepad per game (stick
+curves, bindings), or turn it off for a game that should read the Xbox pad
+directly (Properties → Controller → Disable Steam Input).
+
+### Updating
+
+Hold Steam + Y on the controller for 3 seconds: the board's drive appears,
+as with a double-tap of reset. Copy the new `LizardKing-<version>.uf2` onto
+it. The puck keeps its pairing, and an installed Guide updates itself from
+the puck. Changed your mind? Unplug the puck and plug it back in.
+
+The files on the guide drive carry the version the puck runs.
+
+### Adding or replacing a controller
+
+Hold Steam + B on a paired controller for 3 seconds: the puck is ready to
+pair again, and its LED blinks. Pair the new one as in steps 3 and 4. The
+others stay paired; the puck remembers four, and a fifth replaces the one you
+haven't used for the longest time. With no working controller, press the
+board's reset button once instead. Changed your mind? Unplug the puck and plug
+it back in, or leave it: it goes back by itself after 3 minutes.
 
 ### A puck for another PC
 
@@ -105,16 +127,15 @@ with the first. Copy the first puck instead:
 1. Hold the controller's Steam button for half a second, so the guide drive
    appears. If the Guide opens, quit it from its tray icon first.
 2. Plug in the new board and double-tap its reset button: its drive appears.
-3. Copy `LizardKing paired.uf2` from the guide drive onto it. The board
-   restarts as LizardKing, with every controller the first puck has.
+3. Copy `Copy of this puck` from the guide drive onto it. The board restarts
+   as LizardKing, with every controller the first puck has.
+
+From then on each puck updates by itself. Replacing or adding a controller on
+one means copying it to the other again.
 
 Keep the file to yourself: it holds your controllers' pairing. With both
 pucks on and in range, either may take the controller; unplug the one you
 aren't using if it picks the wrong one.
-
-Steam Input is optional. Leave it on to remap the gamepad per game (stick
-curves, bindings), or turn it off for a game that should read the Xbox pad
-directly (Properties → Controller → Disable Steam Input).
 
 ## Build
 
@@ -123,10 +144,9 @@ nRF52 core. On Windows the build also embeds the Guide, compiled with the
 .NET Framework's own C# compiler.
 
 ```sh
-make build                # build/out/LizardKing.uf2 and LizardKing-dev.uf2
-make flash                # install LizardKing.uf2 on the puck
-make flash KEEP_BONDS=1   # the dev UF2: keeps the puck's pairing
-make keymap-chart         # redraw docs/buttonmap.png and docs/keymap.png
+make build          # build/out/LizardKing.uf2
+make flash          # install LizardKing.uf2 on the puck
+make keymap-chart   # redraw docs/buttonmap.png and docs/keymap.png
 ```
 
 ## Credits and licence

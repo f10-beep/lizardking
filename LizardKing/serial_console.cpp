@@ -4,6 +4,7 @@
 #include "haptics.h"
 #include "steam_commands.h"
 #include "config.h"
+#include "guide_drive.h"
 #include "link_log.h"
 #include "mode_lizardking.h" // g_lkTrace
 #include <Adafruit_TinyUSB.h>
@@ -67,6 +68,9 @@ static void tildeCommand(const char *a)
 	case 'h':
 		lkGuideRelease();
 		return;
+	case 'd':
+		guideDriveOffer();
+		return;
 	case 'b':
 		// make flash: the UF2 bootloader's drive takes the install file
 		Serial.println("# UF2 bootloader");
@@ -103,7 +107,7 @@ static void tildeCommand(const char *a)
 		u16(v[1]);
 		break;
 	default:
-		Serial.println("# ~p/~c/~t/~s/~k/~r/~m/~K/~T/~g/~h/~b");
+		Serial.println("# ~p/~c/~t/~s/~k/~r/~m/~K/~T/~g/~h/~d/~b");
 		return;
 	}
 	bool ok = relayEnqueue(rid, p, n, kind != 'k', 0xFF);

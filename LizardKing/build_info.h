@@ -24,3 +24,6 @@
 #ifndef OPK_GIT_DIRTY
 #define OPK_GIT_DIRTY 0
 #endif
+#ifndef LK_VERSION
+#define LK_VERSION "dev"
+#endif

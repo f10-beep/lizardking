@@ -2,6 +2,7 @@
 #include "bonds.h"
 #include "config.h"
 #include "identity.h"
+#include "pairing.h"
 #include "haptics.h"
 #include "rf_link.h"
 #include "triton.h"
@@ -382,7 +383,6 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 		break;
 	case IBEX_CMD_ENABLE_PAIRING: // 0xAD
 		// TODO: Check if this should be relayed?
-		g_pairing = (pln > 0 && pl[0] != 0);
 		S.resp[0] = IBEX_CMD_ENABLE_PAIRING;
 		S.resp[1] = 0;
 		S.resp_len = 63;
@@ -403,6 +403,7 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 				// from a host-suspend broadcast -- would land on the new controller).
 				if (!wasUsed)
 					relayClearSlot((uint8_t)slot);
+				pairingWrote((uint8_t)slot);
 			}
 			g_dirty = true;
 		}

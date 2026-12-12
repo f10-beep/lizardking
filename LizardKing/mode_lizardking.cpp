@@ -1,5 +1,7 @@
 #include "mode_lizardking.h"
+#include "build_info.h"
 #include "guide_drive.h"
+#include "pairing.h"
 #include "xinput_descriptors.h"
 #include "triton.h"
 #include "config.h"
@@ -662,8 +664,14 @@ struct Motion {
 };
 static Motion s_pointer, s_wheel;
 
-// the pointer's straightness as the Guide shows it, eased
-static float s_meter;
+// each pad's straightness as the Guide shows it, eased
+static float s_meter[2];
+
+static void meterStep(int pad, const Motion &m)
+{
+	s_meter[pad] +=
+		((m.driving ? m.straight : 0) - s_meter[pad]) * LK_METER_EASE;
+}
 
 // the output's speed against 1:1
 static float motionGain(const Motion &m)
@@ -1147,24 +1155,24 @@ static void streamState(const uint8_t zone[2])
 }
 
 // Live input for the Guide's controller drawing: "KB buttons lt rt lx ly rx
-// ry lpx lpy rpx rpy own0 own1 mx my mw straight" (buttons in hex as the Guide
+// ry lpx lpy rpx rpy own0 own1 mx my mw fr fl" (buttons in hex as the Guide
 // sees them, with derived pad clicks and trigger bits; triggers 0..31; sticks
 // and pad positions -32..32, pads 0 when untouched; ownN in hex, the held
 // buttons that belong to layer N, so a button held across a layer change
 // stays lit in the panel it acts in, without dead pad clicks (KS_DEAD); m the
-// mouse output's travel, see travelStep; straight the pointer's motion, 0
-// fine .. 31 1:1). Coarse steps keep stick and pad jitter from flooding the
-// port; sent only on a change, at most every 8 ms, and dropped rather than
-// waited for when the CDC buffer is full.
+// mouse output's travel, see travelStep; fr, fl the right and left pad's
+// straightness, 0 fine .. 31 1:1). Coarse steps keep stick and pad jitter from
+// flooding the port; sent only on a change, at most every 8 ms, and dropped
+// rather than waited for when the CDC buffer is full.
 static int32_t s_travelX, s_travelY;
 static float s_travelW;
 
 static void streamInput(const PuckInput &in, uint32_t b, uint32_t now)
 {
-	static int16_t last[14];
+	static int16_t last[15];
 	static uint32_t lastB = 0xFFFFFFFF, lastOwn[LY_N], lastMs;
 	bool lTouch = b & TB_LPADT, rTouch = b & TB_RPADT;
-	const int16_t cur[14] = {
+	const int16_t cur[15] = {
 		(int16_t)(in.lt >> 3),
 		(int16_t)(in.rt >> 3),
 		(int16_t)(in.lx / 1024),
@@ -1178,7 +1186,8 @@ static void streamInput(const PuckInput &in, uint32_t b, uint32_t now)
 		(int16_t)s_travelX,
 		(int16_t)s_travelY,
 		(int16_t)(int32_t)s_travelW,
-		(int16_t)(s_meter * 31 + 0.5f),
+		(int16_t)(s_meter[PAD_R] * 31 + 0.5f),
+		(int16_t)(s_meter[PAD_L] * 31 + 0.5f),
 	};
 	uint32_t own[LY_N];
 	memcpy(own, s_own, sizeof own);
@@ -1188,22 +1197,25 @@ static void streamInput(const PuckInput &in, uint32_t b, uint32_t now)
 	if (b == lastB && !memcmp(cur, last, sizeof cur) &&
 	    !memcmp(own, lastOwn, sizeof own))
 		return;
-	if (now - lastMs < 8 || !Serial || Serial.availableForWrite() < 100)
+	if (now - lastMs < 8 || !Serial || Serial.availableForWrite() < 104)
 		return;
 	lastB = b;
 	lastMs = now;
 	memcpy(last, cur, sizeof cur);
 	memcpy(lastOwn, own, sizeof own);
 	Serial.printf(
-		"KB %lx %d %d %d %d %d %d %d %d %d %d %lx %lx %d %d %d %d\n",
+		"KB %lx %d %d %d %d %d %d %d %d %d %d %lx %lx %d %d %d %d %d\n",
 		(unsigned long)b, cur[0], cur[1], cur[2], cur[3], cur[4],
 		cur[5], cur[6], cur[7], cur[8], cur[9],
 		(unsigned long)own[LY_CTRL], (unsigned long)own[LY_KBD],
-		cur[10], cur[11], cur[12], cur[13]);
+		cur[10], cur[11], cur[12], cur[13], cur[14]);
 }
 
 void lkDumpKeymap()
 {
+	// the Guide asks for the key map as it connects; by this it knows
+	// whether the drive has a newer copy of it
+	Serial.printf("KV %s\n", LK_VERSION);
 	for (int pad = 0; pad < 2; pad++) {
 		for (int z = 0; z < Z_COUNT; z++) {
 			Serial.printf("KM %d %d", pad, z);
@@ -1411,8 +1423,7 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 	gyroStep(in, driving, &gx, &gy);
 	driveStep(s_pointer, LK_POINTER, driving, rTouch, px, py, gx, gy, &fx,
 		  &fy);
-	s_meter +=
-		((driving ? s_pointer.straight : 0) - s_meter) * LK_METER_EASE;
+	meterStep(PAD_R, s_pointer);
 	if (g_lkTrace && Serial.availableForWrite() > 60)
 		Serial.printf("R %lu %d %d %d %d %.1f %.1f\n",
 			      (unsigned long)now, rTouch ? 1 : 0, in.rpz,
@@ -1426,6 +1437,7 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 	s_carryY += fy;
 	int dx = wholeSteps(s_carryX, 1), dy = wholeSteps(s_carryY, 1);
 	int wheel = wheelStep(mouse, lTouch, now);
+	meterStep(PAD_L, s_wheel);
 	travelStep(dx, dy, wheel);
 
 	uint8_t mbtn = 0;
@@ -1469,27 +1481,30 @@ static void confirm(bool on)
 	s_bumpAgainAt = on ? (millis() + 120) | 1 : 0;
 }
 
-// Guide + Back pressed: the controller goes off when both are released. A
-// Guide button still down as it powers off turns it straight back on, and
-// on its USB cable it then comes up wired, past the puck.
-static bool s_offPending;
+// Guide + Y or B, while it lasts: which, and since when. Either held for
+// GUIDE_HOLD_MS restarts the puck, Y as its install drive (as a double-tap of
+// reset does) and B to pair. Past the 2 s OpenPuck taught people to hold Y for
+// off, and short of the 5 s or so of Guide at which the controller turns
+// itself off.
+static uint32_t s_holdBtn, s_holdSince;
+#define GUIDE_HOLD_MS 3000
 
-static void guideChord(uint32_t btn)
+static void guideChord(uint32_t btn, uint32_t now)
 {
-	// Back: the controller off, as Steam's "turn off controller" does,
-	// once the chord is let go (see guideButton)
-	if (btn & TB_MENU) {
-		s_offPending = true;
+	// X and Y as in Steam: the keyboard, and the controller off
+	if (btn & (TB_Y | TB_B)) {
+		s_holdBtn = btn & TB_Y ? TB_Y : TB_B;
+		s_holdSince = now;
 		return;
 	}
-	if (!(btn & (TB_RPADC | TB_LPADC)))
+	if (!(btn & (TB_X | TB_A)))
 		return;
 	if (!Serial) {
 		// these need the Guide
 		bumpBoth();
 		return;
 	}
-	if (btn & TB_LPADC) {
+	if (btn & TB_X) {
 		s_keymapSize = (uint8_t)((s_keymapSize + 1) % 3);
 		confirm(s_keymapSize);
 	} else {
@@ -1500,12 +1515,32 @@ static void guideChord(uint32_t btn)
 	s_statusMs = 0;
 }
 
+static void holdStep(uint32_t raw, uint32_t now)
+{
+	if (!s_holdBtn)
+		return;
+	uint32_t both = TB_STEAM | s_holdBtn, held = raw & both;
+	if (held == both && now - s_holdSince >= GUIDE_HOLD_MS) {
+		if (s_holdBtn == TB_Y)
+			enterUf2Dfu();
+		pairingRestart();
+	}
+	if (held)
+		return;
+	// Off waits for both: a Guide button still down as the controller
+	// powers off turns it straight back on, and on its USB cable it then
+	// comes up wired, past the puck.
+	if (s_holdBtn == TB_Y && s_slot >= 0)
+		hapticSendShutdown((uint8_t)s_slot);
+	s_holdBtn = 0;
+}
+
 // Only a press with no thumb on a pad, from start to finish, opens anything
 // (the Guide, the drive, Windows' Guide): with a thumb on a pad the Guide
-// button is a chord about to happen, and a thumb landing mid-press is one
-// on its way. Closing the Guide works from anywhere. The medium press
-// answers the moment the hold passes GUIDE_MEDIUM_MS, so the Guide (or the
-// drive) appearing is the sign it worked; holding on changes nothing.
+// button is a chord about to happen or a slip. Closing the Guide works from
+// anywhere. The medium press answers the moment the hold passes
+// GUIDE_MEDIUM_MS, so the Guide (or the drive) appearing is the sign it
+// worked; holding on changes nothing.
 static void guideMedium(bool gamepad)
 {
 	bool up = guideHolds();
@@ -1542,13 +1577,13 @@ static uint32_t guideButton(uint32_t raw, uint32_t now)
 			since = now;
 		}
 		// a thumb on a pad, at the press or any time during it, means a
-		// chord is coming: the press opens nothing
+		// chord is coming or a slip: the press opens nothing
 		if (raw & (TB_LPADT | TB_RPADT))
 			gamepad = false;
 		if (fresh) {
 			spent = true;
 			swallow |= fresh;
-			guideChord(fresh);
+			guideChord(fresh, now);
 		}
 		if (!spent && now - since >= GUIDE_MEDIUM_MS) {
 			spent = true;
@@ -1559,11 +1594,7 @@ static uint32_t guideButton(uint32_t raw, uint32_t now)
 		if (!spent)
 			guideTap(now, gamepad);
 	}
-	if (s_offPending && !(raw & (TB_STEAM | TB_MENU))) {
-		s_offPending = false;
-		if (s_slot >= 0)
-			hapticSendShutdown((uint8_t)s_slot);
-	}
+	holdStep(raw, now);
 	swallow &= raw;
 	return raw & ~TB_STEAM & ~swallow;
 }
@@ -1647,6 +1678,7 @@ void LizardKingController::onReport45(int slot, const uint8_t *rep, bool fresh,
 			if (s_slot >= 0)
 				releaseAll();
 			s_slot = slot;
+			slotUsed((uint8_t)slot);
 		}
 		if (slot == s_slot && s_settling)
 			settle(g_in[slot], now);

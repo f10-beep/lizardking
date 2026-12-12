@@ -6,8 +6,9 @@ using namespace Adafruit_LittleFS_Namespace;
 Slot g_slot[NSLOT];
 unsigned long g_connReplyMs[NSLOT] = { 0 };
 volatile bool g_dirty = false;
-bool g_pairing = false;
 
+// An update keeps this file, so its layout must stay readable. It is also
+// OpenPuck's, so a puck moving over from it keeps its pairing.
 #define BOND_FILE "/bonds.bin"
 
 bool recEmpty(const uint8_t *r)

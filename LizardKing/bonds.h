@@ -31,7 +31,6 @@ extern Slot g_slot[NSLOT];
 // (each marked connected on its own).
 extern unsigned long g_connReplyMs[NSLOT];
 extern volatile bool g_dirty; // bonds changed -> flush to flash from loop()
-extern bool g_pairing;
 
 bool recEmpty(const uint8_t *r);
 void loadBonds();

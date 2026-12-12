@@ -8,8 +8,8 @@
 #include <string.h>
 #include "Adafruit_TinyUSB.h"
 #include "guide_drive.h"
-#include "bonds.h"
-#include "config.h"
+#include "build_info.h"
+#include "install.h"
 
 #if __has_include("guide_exe.h")
 #include "guide_exe.h"
@@ -24,7 +24,7 @@ static const char README[] =
 	"LizardKing Guide\r\n"
 	"================\r\n"
 	"\r\n"
-	"Open LizardKing Guide.exe to see what every button does on this\r\n"
+	"Open LizardKing Guide to see what every button does on this\r\n"
 	"controller. It changes with what your thumbs are touching.\r\n"
 	"\r\n"
 	"It asks before installing. Installed, it starts when you sign in\r\n"
@@ -40,14 +40,25 @@ static const char README[] =
 	"A puck for another PC\r\n"
 	"=====================\r\n"
 	"\r\n"
-	"LizardKing paired.uf2 makes another puck that works with the\r\n"
+	"Copy of this puck makes another puck that works with the\r\n"
 	"controllers paired to this one. Double-tap the new board's reset\r\n"
 	"button and copy the file onto the drive that appears. It replaces\r\n"
 	"everything on that board.\r\n"
 	"\r\n"
 	"Don't pair the new puck in Steam: that can replace the pairing the\r\n"
 	"two share and cut this puck off. And keep the file to yourself: it\r\n"
-	"holds your controllers' pairing.\r\n";
+	"holds your controllers' pairing.\r\n"
+	"\r\n"
+	"\r\n"
+	"Looking after this puck\r\n"
+	"=======================\r\n"
+	"\r\n"
+	"To update it, hold Guide (Steam) + Y for 3 seconds: a drive\r\n"
+	"appears, as with a double-tap of reset. Copy the new version\r\n"
+	"onto it.\r\n"
+	"\r\n"
+	"To pair another controller, hold Guide (Steam) + B for 3 seconds,\r\n"
+	"plug the new one into this PC and pair it in Steam.\r\n";
 
 // 1 MB FAT12 volume, one 512-byte sector per cluster
 enum {
@@ -70,18 +81,9 @@ enum {
 // bytes of flash, then the install block with this puck's bonds in it.
 enum { UF2_PAYLOAD = 256 };
 
-extern "C" {
-// the linker's: the image runs from the start of the app's flash through the
-// initial values of .data, which are stored from __etext on
-extern const uint8_t __flash_arduino_start[], __etext[];
-extern uint8_t __data_start__[], __data_end__[];
-}
-
 static uint32_t uf2Blocks()
 {
-	uint32_t image = (uint32_t)__etext - (uint32_t)__flash_arduino_start +
-			 (uint32_t)__data_end__ - (uint32_t)__data_start__;
-	return (image + UF2_PAYLOAD - 1) / UF2_PAYLOAD + 1;
+	return (imageSize() + UF2_PAYLOAD - 1) / UF2_PAYLOAD + 1;
 }
 
 struct DriveFile {
@@ -96,16 +98,16 @@ struct DriveFile {
 static DriveFile s_files[] = {
 	{ "README.txt", "README  TXT", (const uint8_t *)README,
 	  sizeof README - 1, 0, 0 },
-	{ "LizardKing Guide.exe", "LIZARD~1EXE", LizardKingGuide_exe,
-	  LizardKingGuide_exe_len, 0, 0 },
-	{ "LizardKing paired.uf2", "LIZARD~2UF2", nullptr, uf2Blocks() * SECTOR,
-	  0, 0 },
+	{ "LizardKing Guide " LK_VERSION ".exe", "LIZARD~1EXE",
+	  LizardKingGuide_exe, LizardKingGuide_exe_len, 0, 0 },
+	{ "Copy of this puck " LK_VERSION ".uf2", "COPYOF~1UF2", nullptr,
+	  uf2Blocks() * SECTOR, 0, 0 },
 };
 static const int NFILES = sizeof s_files / sizeof s_files[0];
 
 static uint8_t s_root[ROOT_SECTORS * SECTOR];
 static Adafruit_USBD_MSC s_msc;
-static bool s_shown, s_wasMounted;
+static bool s_shown, s_wasMounted, s_offered;
 
 static void put16(uint8_t *p, uint16_t v)
 {
@@ -246,7 +248,7 @@ static void fatSector(uint8_t *b, uint32_t index)
 static void uf2Sector(uint8_t *b, uint32_t block)
 {
 	uint32_t blocks = uf2Blocks();
-	uint32_t at = (uint32_t)__flash_arduino_start + block * UF2_PAYLOAD;
+	uint32_t at = (uint32_t)imageStart() + block * UF2_PAYLOAD;
 	if (block < blocks - 1) {
 		memcpy(b + 32, (const void *)at, UF2_PAYLOAD);
 	} else {
@@ -339,6 +341,15 @@ void guideDriveTask()
 	if ((mounted && !s_wasMounted) || Serial)
 		s_shown = false;
 	s_wasMounted = mounted;
+	if (s_offered && !Serial) {
+		s_offered = false;
+		s_shown = true;
+	}
+}
+
+void guideDriveOffer()
+{
+	s_offered = true;
 }
 
 bool guideDriveToggle()
@@ -354,6 +365,10 @@ void guideDriveBegin()
 }
 
 void guideDriveTask()
+{
+}
+
+void guideDriveOffer()
 {
 }
 

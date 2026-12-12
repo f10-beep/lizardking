@@ -47,8 +47,10 @@ usb_app_drivers      custom class drivers and the vendor / string descriptor
 
 | File | What |
 |---|---|
-| `LizardKing.ino` | `setup()` picks the mode from the bonds (none: Steam mode, to pair), presents USB, arms the ~8 s watchdog and prints why it last reset; `loop()` pumps each subsystem |
-| `config.*` | the boot's USB presentation, the poll rate, `cfg.bin` (rumble and sleep tunables) and the first boot after an install: the wipe, and any bonds the install brought |
+| `LizardKing.ino` | `setup()` picks the mode (LizardKing, or Steam mode to pair), presents USB, arms the ~8 s watchdog and prints why it last reset; `loop()` pumps each subsystem |
+| `config.*` | the boot's USB presentation, the poll rate and `cfg.bin` (rumble and sleep tunables) |
+| `install.*` | the first boot after an install, and the block in the image that can bring bonds |
+| `pairing.*` | when the puck pairs, and when it is done |
 | `bonds.*`, `identity.*` | the four controller bond slots; the unit serial |
 | `haptics.*` | host→controller haptic and rumble relay |
 | `serial_console.*` | the CDC console: the Guide's `~` protocol, haptic tuning, and a few tuning and diagnosis commands |

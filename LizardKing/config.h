@@ -3,14 +3,13 @@
 //
 // One puck speaks the same RF protocol whatever USB face it wears; only the
 // USB enumeration and the input-report mapping change. The face is g_usbMode,
-// chosen at boot by whether the puck holds a bond.
+// chosen at boot (pairing.h).
 #pragma once
 #include <stdint.h>
-#include "bonds.h"
 
 // USB presentations (g_usbMode), with upstream's numbers. LizardKing is the
 // product; Steam mode exists for pairing, which Steam performs through the
-// puck's own HID interface, so an unpaired puck boots into it.
+// puck's own HID interface (pairing.h).
 // MODE_LIZARD is Steam mode's keyboard/mouse fallback while Steam is closed.
 #define MODE_STEAM 0
 #define MODE_LIZARD 3
@@ -46,27 +45,17 @@ extern uint32_t g_pollUs;
 uint8_t cfgExtRead(uint8_t index);
 void cfgExtWrite(uint8_t index, uint8_t value);
 
+// Which bond slots were in use last, so pairing on a full puck knows which
+// controller to replace.
+void slotUsed(uint8_t slot);
+uint8_t slotLeastUsed();
+
 void loadCfg();
 // marks the settings changed; cfgTask() writes them when it can't hurt
 void saveCfg();
 // call from loop()
 void cfgTask();
-
-// The part of the image an install uses to talk to its first boot. 256 bytes,
-// a whole UF2 block (Makefile, FRESH_INSTALL_BASE).
-struct InstallBlock {
-	// INSTALL_FRESH until the first boot clears it
-	uint32_t stamp;
-	// the bonds to start with, an empty record for none: all empty in the
-	// release, this puck's own in the copy its drive offers (guide_drive.h)
-	uint8_t bonds[NSLOT][24];
-	uint8_t unused[256 - 4 - NSLOT * 24];
-};
-// blank flash, so the stamp can be cleared without an erase
-#define INSTALL_FRESH 0xFFFFFFFFu
-extern const volatile InstallBlock g_install;
-
-// First boot after a UF2 install: wipe the file system (bonds and settings),
-// then save the bonds the install brought. Call after InternalFS.begin(),
-// before anything is loaded.
-void wipeOnFreshInstall();
+// write them now, ahead of a restart
+void flushCfg();
+// forget the settings; loadCfg() then starts from the defaults
+void resetCfg();

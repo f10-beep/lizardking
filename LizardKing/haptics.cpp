@@ -36,7 +36,7 @@ void hapticSendShutdown(uint8_t slot)
 	// Tell the puck presentation layer to show this slot (or all, for 0xFF broadcast) cleanly DISCONNECTED to
 	// Steam and hold it there through the controller's post-off F1 tail -- otherwise the dying replies bounce
 	// the connection state (phantom reconnect / never-removed). Covers every power-off path (Steam 0x9F, the
-	// Guide + Back chord, host suspend) since they all funnel through here.
+	// Guide + Y chord, host suspend) since they all funnel through here.
 	puckNotePowerOff(slot);
 }
 

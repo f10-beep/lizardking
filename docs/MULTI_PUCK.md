@@ -36,10 +36,10 @@ Measured on two nice!nano boards and one Steam Controller 2:
 - **A puck goes silent for 2.5 s after its controller powers off**
   (rf_link.cpp, the post-disconnect cooldown), so a quick off/on can hand
   the other puck a head start. It didn't explain the results above.
-- **A searching controller ignores Guide + Back:** the chord is the
+- **A searching controller ignores Guide + Y:** the chord is the
   puck's, and no puck is listening.
 - **Steam mode has no serial port**, and the mode is picked once in
-  `setup()` from the bond count. The USB presentation can be swapped in
+  `setup()` (pairing.h). The USB presentation can be swapped in
   place (`usbPresent()` detaches and reattaches), no reboot needed.
 - **Two pucks on one PC confuse the Guide:** it stays on the first port
   that opens, even the puck without the controller. Harmless with a puck
@@ -47,7 +47,7 @@ Measured on two nice!nano boards and one Steam Controller 2:
 
 ## Copying a bond
 
-The puck's drive offers an install file that carries its bonds
+The puck's drive offers a copy of the puck, its bonds included
 (docs/DESIGN.md, Installing, pairing and boot; README, A puck for another
 PC). Chosen over these:
 

@@ -1,4 +1,5 @@
 #include "config.h"
+#include "bonds.h"
 #include "haptics.h"
 #include "rf_link.h"
 #include <Adafruit_TinyUSB.h>
@@ -12,9 +13,9 @@ bool g_xbox = false;
 uint32_t g_pollUs = POLL_US_DEFAULT;
 
 #define CFG_FILE "/cfg.bin"
-// Every install wipes the file system, so the layout needn't stay compatible:
-// a file with another magic is ignored and rewritten with the defaults.
-#define CFG_MAGIC 0x1D
+// Every install drops the file, so the layout needn't stay compatible: one
+// with another magic is ignored and rewritten with the defaults.
+#define CFG_MAGIC 0x1E
 struct Cfg {
 	uint8_t magic;
 	// host-rumble strength as percent/2, so 500% fits a byte
@@ -22,6 +23,8 @@ struct Cfg {
 	// RUMBLE_STYLE_*
 	uint8_t rumbleStyle;
 	uint8_t ext[CFG_EXT_STORAGE_BYTES];
+	// slots, the last used first
+	uint8_t recent[NSLOT];
 };
 
 static uint8_t g_cfgExt[CFG_EXT_STORAGE_BYTES];
@@ -39,15 +42,41 @@ void cfgExtWrite(uint8_t index, uint8_t value)
 
 static bool s_dirty;
 
+// until it is known, the earliest paired counts as the longest unused
+static uint8_t s_recent[NSLOT] = { 3, 2, 1, 0 };
+
+void slotUsed(uint8_t slot)
+{
+	if (s_recent[0] == slot)
+		return;
+	int at = 1;
+	while (at < NSLOT - 1 && s_recent[at] != slot)
+		at++;
+	memmove(s_recent + 1, s_recent, at);
+	s_recent[0] = slot;
+	saveCfg();
+}
+
+uint8_t slotLeastUsed()
+{
+	return s_recent[NSLOT - 1];
+}
+
 void saveCfg()
 {
 	s_dirty = true;
 }
 
-static void writeCfg()
+void flushCfg()
 {
-	Cfg c = { CFG_MAGIC, (uint8_t)(g_rumbleScale / 2), g_rumbleStyle, {} };
+	if (!s_dirty)
+		return;
+	s_dirty = false;
+	Cfg c = {
+		CFG_MAGIC, (uint8_t)(g_rumbleScale / 2), g_rumbleStyle, {}, {}
+	};
 	memcpy(c.ext, g_cfgExt, sizeof c.ext);
+	memcpy(c.recent, s_recent, sizeof c.recent);
 	InternalFS.remove(CFG_FILE);
 	File f(InternalFS);
 	if (f.open(CFG_FILE, FILE_O_WRITE)) {
@@ -61,10 +90,8 @@ static void writeCfg()
 // So writes wait until no controller is live or the host sleeps.
 void cfgTask()
 {
-	if (!s_dirty || (anySlotLinkUp() && !USBDevice.suspended()))
-		return;
-	s_dirty = false;
-	writeCfg();
+	if (!anySlotLinkUp() || USBDevice.suspended())
+		flushCfg();
 }
 
 void loadCfg()
@@ -78,6 +105,7 @@ void loadCfg()
 		f.close();
 		if (ok) {
 			memcpy(g_cfgExt, c.ext, sizeof g_cfgExt);
+			memcpy(s_recent, c.recent, sizeof s_recent);
 			uint16_t pct = (uint16_t)c.rumbScale2 * 2;
 			if (pct >= RUMBLE_SCALE_MIN && pct <= RUMBLE_SCALE_MAX)
 				g_rumbleScale = pct;
@@ -89,30 +117,7 @@ void loadCfg()
 	saveCfg();
 }
 
-// A UF2 install writes this block as the image has it, and the first boot
-// after it clears the stamp, so every install starts with just the bonds it
-// brought. The dev UF2 carries the stamp already cleared (Makefile,
-// KEEP_BONDS), so the puck's own survive. Writing to our own image is safe only
-// because a UF2 install records no app CRC; a serial DFU upload records one,
-// which the cleared stamp would fail. Volatile: the compiler must read what the
-// install wrote, not the values below.
-__attribute__((section(".fresh_install"), aligned(256), used))
-const volatile InstallBlock g_install = { INSTALL_FRESH, {}, {} };
-
-void wipeOnFreshInstall()
+void resetCfg()
 {
-	if (g_install.stamp != INSTALL_FRESH)
-		return;
-	InternalFS.format();
-	for (int s = 0; s < NSLOT; s++) {
-		for (int i = 0; i < 24; i++)
-			g_slot[s].rec[i] = g_install.bonds[s][i];
-		g_slot[s].used = !recEmpty(g_slot[s].rec);
-	}
-	saveBonds();
-	NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Wen << NVMC_CONFIG_WEN_Pos;
-	*(volatile uint32_t *)&g_install.stamp = 0;
-	while (!NRF_NVMC->READY) {
-	}
-	NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Ren << NVMC_CONFIG_WEN_Pos;
+	InternalFS.remove(CFG_FILE);
 }

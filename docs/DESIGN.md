@@ -29,37 +29,54 @@ One composite device, USB ID `1209:4C5A` (allocated by pid.codes):
 
 ## Installing, pairing and boot
 
-- **One install path: copy a UF2 onto the bootloader drive.** Every
-  install, including reinstalling the same file, starts unpaired: the image
-  carries a 256-byte block (`.fresh_install`) that the install writes blank,
-  and the first boot after it wipes the internal file system (bonds and
-  settings), saves any bonds the block carries (none in the release) and
-  stamps the block. `make flash` installs the same way: `~b`
-  reboots the puck into its UF2 bootloader and the file is copied onto the
-  drive. `make flash KEEP_BONDS=1` copies a dev UF2 that carries the block
-  already stamped, so the bonds survive.
+- **One install path: copy a UF2 onto the bootloader drive.** A release is
+  one file, for installing and updating alike, and it never touches the
+  pairing. OpenPuck keeps its bonds in the same file, so a puck moving over
+  from it stays paired too. Settings go back to the defaults every time, so a
+  better default reaches every puck.
+- **Guide + Y, held 3 s, is the double-tap of reset,** which takes tweezers
+  on most boards. It changes nothing by itself: replugged, the puck is as it
+  was.
+- **The puck is LizardKing, and pairing is a moment.** Steam pairs through
+  the puck's own HID interface, so the puck restarts as a Steam puck for it
+  (Steam mode, `pairing.h`), keeping the bonds it has, and its LED blinks. It
+  ends by itself: once Steam has written a bond and that controller has held
+  its link for 2 s, the puck restarts as LizardKing. Three ways in:
+  - no bond, as on a new board;
+  - Guide + B held 3 s, to add or replace a controller;
+  - one press of the board's reset, with no working controller left.
+
+  A puck remembers four controllers; pairing a fifth replaces the one used
+  longest ago (kept in `cfg.bin`). With a bond to go back to, 3 minutes
+  without pairing ends it too, as does a replug, so neither a slip nor a
+  change of mind strands the puck.
+- The Guide lists neither held chord: each is rare and part of a job the
+  README and the drive's `README.txt` walk through.
+- `make flash` installs the same way: `~b` reboots the puck into its UF2
+  bootloader and the file is copied onto the drive.
 - **A puck copies itself.** Pairing a second puck in Steam overwrites the
   controller's bond with the first, unless the controller was turned on in
   its other slot (docs/MULTI_PUCK.md); a copy of the bond serves both. The
-  guide drive offers `LizardKing paired.uf2`: the running firmware, with
-  this puck's bonds in that block. Installing it is the usual install, and
-  the new puck starts as LizardKing. No PC software and no choice to make,
-  on any OS.
-- The bootloader refuses UF2 writes to the file system itself (the 40 KB
-  below it is reserved for app data), hence the stamp. Stamping the image
-  works because a UF2 install records no app checksum. A serial DFU upload
-  (`arduino-cli upload`) records one, which the stamp then fails, leaving
-  the puck in its bootloader until the next UF2 install: don't use it.
-- **The bonds decide the boot.** With no bond the puck boots into Steam
-  mode, which exists only for pairing: plug the puck and the controller
-  into the PC and pair in Steam, as with Valve's puck. Pair every
-  controller in the same session; replug the puck and, with a bond, it
-  boots into LizardKing.
+  puck's drive offers `Copy of this puck <version>.uf2`: the running firmware
+  with this puck's bonds, which replace the other's. No PC software and no
+  Steam, on any OS.
+- **The version is in the file names,** on the release page and the puck's
+  drive, so a saved file says what it is and the drive says what the puck
+  runs. Builds that aren't a release are `dev-<commit>`.
+- The copy and the release differ only in a 256-byte block
+  (`.install_block`, `install.h`): the bonds it brings, none in the release,
+  and a stamp that the install writes blank and the first boot clears. The
+  bootloader refuses UF2 writes to the file system itself (the 40 KB below
+  it is reserved for app data), hence the block.
+  Writing to the image works because a UF2 install records no app checksum.
+  A serial DFU upload (`arduino-cli upload`) records one, which the cleared
+  stamp then fails, leaving the puck in its bootloader until the next UF2
+  install: don't use it.
 - **The LED shows the link.** The puck's user LED glows faintly while it
-  has the controller (with a puck in each room, the one in use) and
-  flashes bright when it wakes the PC. A bright blinking blue LED on
-  SuperMini boards is the charger's, with no battery attached; firmware
-  can't reach it.
+  has the controller (with a puck in each room, the one in use), flashes
+  bright when it wakes the PC and blinks while it is ready to pair. A bright
+  blinking blue LED on SuperMini boards is the charger's, with no battery
+  attached; firmware can't reach it.
 - **The PC decides how it wakes.** A PC that suspends the puck lets it
   wake it or not, and the puck does as it says. Allowed, the controller
   stays on, until its own idle power-off, and any input wakes the PC, as
@@ -68,8 +85,6 @@ One composite device, USB ID `1209:4C5A` (allocated by pid.codes):
   controller off after a minute and then its radio, and the power button
   wakes the PC. On Windows, the Xbox controller driver keeps a sleeping
   PC from suspending the puck at all, so there the pads always wake it.
-- **Lost the controller? Reinstall.** Recovery is the install path; there
-  is no other mode switch.
 - Steam Input is optional: on, it remaps the gamepad per game; off (per
   game: Properties → Controller → Disable Steam Input), the game reads the
   Xbox pad directly. The pads, gyro and keyboard are LizardKing's either
@@ -81,10 +96,9 @@ The controller's Steam button is the Guide button, and it sits a level
 above the rest: it reaches LizardKing before Windows.
 
 Only a press with no thumb on a pad, from start to finish, opens anything.
-With a thumb on a pad the Guide button is a chord about to happen, and a
-thumb landing mid-press is one on its way, where opening Big Picture or the
-Guide by accident is easy. Opening the Guide is a hands-off moment
-anyway: you stop to read.
+With a thumb on a pad the Guide button is a chord about to happen or a slip,
+where opening Big Picture or the Guide by accident is easy. Opening the Guide
+is a hands-off moment anyway: you stop to read.
 
 - **Tap** (released within 400 ms, nothing else pressed), no pad touched:
   Windows gets a normal Xbox Guide press, so Game Bar and the Steam
@@ -103,10 +117,17 @@ anyway: you stop to read.
 
 | Chord | Does | Needs the Guide running |
 |-------|------|-------------------------|
-| Guide + left pad click | key map large / small / off | yes |
-| Guide + right pad click | key map up / down | yes |
-| Guide + Back | the controller off, as Steam's "turn off controller" | no |
+| Guide + X | key map large / small / off | yes |
+| Guide + A | key map up / down | yes |
+| Guide + Y | the controller off, on release | no |
+| Guide + Y, held 3 s | the puck restarts as its install drive | no |
+| Guide + B, held 3 s | the puck restarts to pair a controller | no |
 
+- **Left thumb on Guide, right thumb on a face button,** for every one. X and
+  Y are Steam's own, the keyboard and the controller off.
+- Off waits for the release, so holding on looks like nothing happening, and
+  OpenPuck asks for 2 s: the held chords take 3. Much longer and the controller
+  turns itself off, as it does after some 5 s of Guide.
 - A switch confirms on the pads: two bumps for on, one for off. Moving the
   key map bumps once. A chord that needs the Guide,
   pressed without it, bumps once and does nothing.
@@ -286,7 +307,7 @@ switches, both on the Guide button:
   frame reads as no step), so each mark is blurred by its step since the
   last frame, as a camera's shutter would, and an inner zone at 1:1 is
   ringed by a band zoomed out 4x, which still reads when the inner one is a
-  blur. The pointer's inner zone is two thirds of the pad while it moves
+  blur. Each inner zone is two thirds of the pad while its thumb moves
   fine and shrinks to one third as it nears 1:1, so its size shows the
   precision. A surface is lit while its thumb is on the pad, not while it
   moves: the output comes in bursts too quick to light by. A held button
@@ -311,13 +332,13 @@ switches, both on the Guide button:
   Controller: when the Guide program sees that (the puck hearing no
   controller, and the paired one, by the serial in its bond, on USB as
   `28DE:1302`) it says "Unplug the controller and turn it back on" for six
-  seconds, once each time. Guide + Back turns the controller off only once
+  seconds, once each time. Guide + Y turns the controller off only once
   both are released: a Guide button still down would wake it straight back
   up, wired.
   It stays light over a game: no animations, the window edge, panels and
   texture drawn once and copied under each repaint, and input repainting
   only the panel it changes, at most 60 times a second.
-- **The key map** (Guide + left pad click: large, small, off): the
+- **The key map** (Guide + X: large, small, off): the
   keyboard overlay alone. Large is a titled panel,
   shown while the Guide is down and both thumbs are
   on the pads: both pads' 3x3 grids for wherever the other thumb rests,
@@ -327,9 +348,10 @@ switches, both on the Guide button:
   changes zone or Shift changes; a typed key's confirmation is the
   controller's click. Small, the expert's, is each zone's own key alone in cells with
   half the padding, and the battery over the signal between the pads (no
-  percentage): no hints, title or legend. Guide + right pad click moves it
-  between one and two thirds of the screen height. Both key map chords, used with the
-  Guide closed, are announced with a brief word in the middle of the screen
+  percentage): no hints, title or legend. Guide + A moves it
+  between one and two thirds of the screen height. Both key map chords, used
+  with the Guide closed, are announced with a brief word in the middle of the
+  screen
   ("Key map small", "Key map top"). Each pad's grid has rounded outer
   corners, like the pad itself.
 
@@ -350,11 +372,11 @@ How it works:
   on a Guide on/off press; `KT connected battery charge signal keymap low dev
   serial` about
   once a second and at once when a switch changes; `KB
-  buttons lt rt lx ly rx ry lpx lpy rpx rpy own0 own1 mx my mw straight`
+  buttons lt rt lx ly rx ry lpx lpy rpx rpy own0 own1 mx my mw fr fl`
   for the live drawing (buttons in hex, triggers 0..31, sticks and pads
   -32..32, the held buttons each layer owns in hex, the mouse output's travel
-  wrapping at 16 bits, the pointer's motion from 0 fine to 31 1:1, sent on a
-  change at most every 8 ms). The button labels themselves are
+  wrapping at 16 bits, each pad's precision, right then left, from 0 fine to
+  31 1:1, sent on a change at most every 8 ms). The button labels themselves are
   written into the Guide, which repaints at most about 60 times a
   second.
 - It finds the puck by its USB ID (`1209:4C5A`) in the registry and talks
@@ -418,11 +440,12 @@ around any of Windows' safeguards:
 - The puck is also a USB drive (interface 4) that reports "no disk", like a
   card reader without a card; Windows hides empty drives by default.
 - A medium press of the Guide button, with no Guide running, shows a
-  read-only volume, `LIZARDKING`, with `LizardKing Guide.exe`, a short
-  `README.txt` and `LizardKing paired.uf2` (Installing, pairing and boot).
+  read-only volume, `LIZARDKING`, with `LizardKing Guide <version>.exe`, a
+  short `README.txt` and `Copy of this puck <version>.uf2` (Installing,
+  pairing and boot).
   The same press hides it again; the Guide connecting or the
-  puck being unplugged hides it too. No PC is ever shown the drive
-  uninvited.
+  puck being unplugged hides it too. No PC is shown the drive
+  uninvited: only an older installed Guide asks for it, to update itself.
 - Nothing runs by itself and nothing starts at sign-in unless asked.
   Opened from the drive, the Guide asks once whether to install for this
   Windows user (not when it already is), then copies itself to
@@ -439,6 +462,12 @@ around any of Windows' safeguards:
   Windows keeps an entry in Settings' list of tray icons for every path an
   icon ever came from. Nothing needs admin rights. Uninstall, from the
   tray icon or Settings, removes the folder and both entries.
+- **An installed Guide follows the puck,** so one install updates both. As
+  it connects the puck names its release (`KV`). An older Guide asks for the
+  drive (`~d`, which shows it once the port closes) and starts the newer copy
+  there, which takes its place as above, but closed. It only moves forward,
+  so two pucks on different versions can't trade it back and forth, and a
+  dev build never triggers it. Nothing goes online.
 - The volume is synthesized on the fly (`LizardKing/guide_drive.cpp`): a FAT12
   boot sector, FAT and root directory computed from the README and the exe
   embedded at build time as `LizardKing/guide_exe.h` (generated with `xxd`,

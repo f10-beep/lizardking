@@ -114,9 +114,8 @@ Short trailing comments that fit within 80 columns are fine.
 ## Build and check
 
 ```sh
-make build    # firmware and both UF2s (no hardware needed)
-make flash    # installs the release UF2: wipes the pairing
-make flash KEEP_BONDS=1   # the dev UF2: keeps the pairing
+make build    # the firmware's UF2 (no hardware needed)
+make flash    # installs LizardKing.uf2; the pairing stays
 make check    # format-check + trailing-comment lint
 make format   # apply kernel style
 make keymap   # push the source's key map to the running puck, no reflash
@@ -137,7 +136,8 @@ CI also builds the firmware on Windows (the Guide needs the .NET Framework's
 `csc`) on every push to `main` and every pull request, and keeps the UF2 as
 an artifact. To release, tag the commit with a plain version and push the
 tag: `git tag 1.0.0 && git push origin 1.0.0`. CI then attaches
-`LizardKing.uf2` to a GitHub release, and the firmware reports that version.
+the UF2 to a GitHub release, with the version in its name and in those on the
+puck's drive.
 
 Generated headers are gitignored and never committed:
 `LizardKing/git_version.h` (from `gen_version.sh`) and `LizardKing/guide_exe.h`
@@ -147,10 +147,9 @@ Generated headers are gitignored and never committed:
 ## Flashing
 
 Flashing interrupts the user's controller. Don't reflash for trivial or
-cosmetic changes; batch them with a real one. Use `KEEP_BONDS=1` unless the
-point is to test the install path: a release flash means pairing again in
-Steam. `make flash` reaches the puck over the serial port (it asks a running
-Guide to quit first), and an unpaired puck (Steam mode, no serial port)
-needs a double-tap of reset first. Never upload over serial DFU (`arduino-cli
-upload`): it records a firmware checksum that the first-boot stamp then
-breaks (docs/DESIGN.md, Installing). Commit and push only when asked.
+cosmetic changes; batch them with a real one. `make flash` reaches the puck
+over the serial port (it asks a running Guide to quit first), and an unpaired
+puck (Steam mode, no serial port) needs a double-tap of reset first. Never
+upload over serial DFU (`arduino-cli upload`): it records a firmware checksum
+that the first-boot stamp then breaks (docs/DESIGN.md, Installing). Commit and
+push only when asked.

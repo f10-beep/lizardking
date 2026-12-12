@@ -21,6 +21,7 @@ ColdBoot and the fault diagnostics removed):
 
 Written for LizardKing:
 
-  LizardKing/mode_lizardking.*, LizardKing/guide_drive.*, guide/, tools/layout/,
+  LizardKing/mode_lizardking.*, LizardKing/guide_drive.*, LizardKing/install.*,
+  LizardKing/pairing.*, guide/, tools/layout/,
   tools/check-trailing-comments.py, docs/DESIGN.md,
   docs/KEYBOARD_LAYOUT.md

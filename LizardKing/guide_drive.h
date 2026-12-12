@@ -16,5 +16,8 @@ void guideDriveBegin();
 // hides the drive on a new host session (plug-in, wake) and while the Guide
 // holds the serial port
 void guideDriveTask();
+// show the drive as soon as the serial port closes: an older Guide is about to
+// replace itself with the one here
+void guideDriveOffer();
 // show / hide the drive; returns whether it is shown now
 bool guideDriveToggle();

@@ -1,6 +1,7 @@
 #include "status_led.h"
 #include "rf_link.h"
 #include "link_log.h"
+#include "pairing.h"
 #include <Arduino.h>
 
 #if defined(OPK_BOARD_MDBT50Q_CX_40)
@@ -58,6 +59,10 @@ void ledTask()
 {
 	if (g_pulsing && millis() - g_pulseMs >= PULSE_MS)
 		g_pulsing = false;
-	if (!g_pulsing)
+	if (g_pulsing)
+		return;
+	if (pairingNow())
+		ledLevel(millis() % 1000 < 500 ? 255 : 0);
+	else
 		ledLevel(anySlotLinkUp() ? LINK_LEVEL : 0);
 }
