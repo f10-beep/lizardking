@@ -87,10 +87,12 @@ void flushCfg()
 
 // A LittleFS write erases flash, which halts the CPU for hundreds of ms: long
 // enough for the RF link to drop mid-play (and a held chord to fire twice).
-// So writes wait until no controller is live or the host sleeps.
+// So writes wait until no controller is live. Nor while suspended: that is also
+// how losing power begins, unplugged or as the PC shuts down, and a write cut
+// short takes the whole file system with it.
 void cfgTask()
 {
-	if (!anySlotLinkUp() || USBDevice.suspended())
+	if (!anySlotLinkUp() && !USBDevice.suspended())
 		flushCfg();
 }
 

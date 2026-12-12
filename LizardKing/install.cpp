@@ -1,5 +1,6 @@
 #include "install.h"
 #include "config.h"
+#include "flash.h"
 #include <Arduino.h>
 
 // Clearing the stamp writes to our own image, which is safe only because a UF2
@@ -31,19 +32,21 @@ bool finishInstall()
 {
 	if (g_install.stamp != INSTALL_FRESH)
 		return false;
+	uint8_t rec[NSLOT][24];
+	bool any = false;
 	for (int s = 0; s < NSLOT; s++) {
 		for (int i = 0; i < 24; i++)
-			g_slot[s].rec[i] = g_install.bonds[s][i];
-		g_slot[s].used = !recEmpty(g_slot[s].rec);
+			rec[s][i] = g_install.bonds[s][i];
+		any |= !recEmpty(rec[s]);
 	}
-	// none to save: loadBonds() then brings back the puck's own
-	if (bondedSlotCount())
+	if (any) {
+		for (int s = 0; s < NSLOT; s++) {
+			memcpy(g_slot[s].rec, rec[s], 24);
+			g_slot[s].used = !recEmpty(rec[s]);
+		}
 		saveBonds();
-	resetCfg();
-	NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Wen << NVMC_CONFIG_WEN_Pos;
-	*(volatile uint32_t *)&g_install.stamp = 0;
-	while (!NRF_NVMC->READY) {
 	}
-	NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Ren << NVMC_CONFIG_WEN_Pos;
+	resetCfg();
+	flashWriteWord((uint32_t)&g_install.stamp, 0);
 	return true;
 }

@@ -31,8 +31,8 @@ One composite device, USB ID `1209:4C5A` (allocated by pid.codes):
 
 - **One install path: copy a UF2 onto the bootloader drive.** A release is
   one file, for installing and updating alike, and it never touches the
-  pairing. OpenPuck keeps its bonds in the same file, so a puck moving over
-  from it stays paired too. Settings go back to the defaults every time, so a
+  pairing. A puck moving over from OpenPuck, or from a LizardKing that kept
+  its bonds in OpenPuck's file, brings them along. Settings go back to the defaults every time, so a
   better default reaches every puck.
 - **Guide + Y, held 3 s, is the double-tap of reset,** which takes tweezers
   on most boards. It changes nothing by itself: replugged, the puck is as it
@@ -60,6 +60,11 @@ One composite device, USB ID `1209:4C5A` (allocated by pid.codes):
   puck's drive offers `Copy of this puck <version>.uf2`: the running firmware
   with this puck's bonds, which replace the other's. No PC software and no
   Steam, on any OS.
+- **Power lost at any moment can't lose the pairing.** It has two flash pages
+  of its own, one complete copy in each; a save replaces the older copy and
+  its checksum, written last, makes it count (`bonds.cpp`). The file system
+  holds only settings: its driver erases 4 KB at a time, so a write cut short
+  can take everything in it.
 - **The version is in the file names,** on the release page and the puck's
   drive, so a saved file says what it is and the drive says what the puck
   runs. Builds that aren't a release are `dev-<commit>`.

@@ -25,7 +25,7 @@ extern const volatile InstallBlock g_install;
 const uint8_t *imageStart();
 uint32_t imageSize();
 
-// On the first boot after an install, save the bonds it brought, if any, and
-// drop the settings, so a changed default reaches every puck; returns whether
-// this is that boot. Call after InternalFS.begin(), before anything is loaded.
+// On the first boot after an install, take over the bonds it brought, if any,
+// and drop the settings, so a changed default reaches every puck; returns
+// whether this is that boot. Call after loadBonds(), before loadCfg().
 bool finishInstall();

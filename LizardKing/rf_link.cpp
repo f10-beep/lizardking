@@ -1,4 +1,5 @@
 #include "rf_link.h"
+#include "flash.h"
 #include "rf_journal_layout.h"
 #include "radio.h"
 #include "bonds.h"
@@ -951,19 +952,6 @@ rfChannelHistorySelectBestRemaining(uint8_t current,
 	return best < 0 ? 0 : g_recoveryChannelPool[best];
 }
 
-static uint32_t rfChannelJournalCrc32(const void *data, size_t len)
-{
-	const uint8_t *p = (const uint8_t *)data;
-	uint32_t crc = 0xFFFFFFFFu;
-	while (len--) {
-		crc ^= *p++;
-		for (uint8_t i = 0; i < 8u; i++)
-			crc = (crc >> 1) ^
-			      (0xEDB88320u & (uint32_t) - (int32_t)(crc & 1u));
-	}
-	return ~crc;
-}
-
 static uintptr_t rfChannelJournalBase()
 {
 	return (uintptr_t)&g_rfChannelJournalGuard[0];
@@ -1006,8 +994,7 @@ static bool rfChannelJournalReadValid(uint16_t slot,
 	    out->poolCount != RF_CHANNEL_HISTORY_POOL_COUNT)
 		return false;
 	return out->crc32 ==
-	       rfChannelJournalCrc32(out,
-				     offsetof(RfChannelJournalRecord, crc32));
+	       crc32(out, offsetof(RfChannelJournalRecord, crc32));
 }
 
 static void rfChannelJournalCheckSoftDevice()
@@ -1189,8 +1176,7 @@ static void rfChannelJournalBuildRecord(RfChannelJournalRecord *rec)
 	       sizeof rec->penalty);
 	memcpy(rec->recentOrder, g_channelHistoryPersistentRecentOrder,
 	       sizeof rec->recentOrder);
-	rec->crc32 = rfChannelJournalCrc32(rec, offsetof(RfChannelJournalRecord,
-							 crc32));
+	rec->crc32 = crc32(rec, offsetof(RfChannelJournalRecord, crc32));
 	rec->commit = RF_CHANNEL_JOURNAL_COMMIT;
 }
 

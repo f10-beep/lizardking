@@ -110,10 +110,10 @@ void setup()
 	for (int s = 0; s < NSLOT; s++)
 		rfGenSessionAddr(s);
 	InternalFS.begin();
+	loadBonds();
 	bool freshInstall = finishInstall();
 	loadCfg();
 	rfApplyStartupLastGoodChannel();
-	loadBonds();
 	g_usbMode = pairingBoot(freshInstall) ? MODE_STEAM : MODE_LIZARDKING;
 	// Steam mode's keyboard/mouse fallback while Steam is closed
 	defaultLizardMap();

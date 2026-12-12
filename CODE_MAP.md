@@ -51,7 +51,8 @@ usb_app_drivers      custom class drivers and the vendor / string descriptor
 | `config.*` | the boot's USB presentation, the poll rate and `cfg.bin` (rumble and sleep tunables) |
 | `install.*` | the first boot after an install, and the block in the image that can bring bonds |
 | `pairing.*` | when the puck pairs, and when it is done |
-| `bonds.*`, `identity.*` | the four controller bond slots; the unit serial |
+| `bonds.*`, `identity.*` | the four controller bond slots, kept in two alternating copies; the unit serial |
+| `flash.*` | erasing and writing the chip's own flash |
 | `haptics.*` | host→controller haptic and rumble relay |
 | `serial_console.*` | the CDC console: the Guide's `~` protocol, haptic tuning, and a few tuning and diagnosis commands |
 | `link_log.*` | a RAM ring of RF link events (drops, lossy seconds, channel moves), read back with console `EL` |

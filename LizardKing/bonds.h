@@ -3,7 +3,7 @@
 // The real puck holds four controller bonds and exposes one HID control interface per slot (interface N owns
 // slot N). We mirror that: g_slot[N] holds the bond record [8 uuid][16 serial] plus a staging buffer for that
 // interface's pending feature-report reply (filled by puck_hid.cpp's command channel). Bonds persist to
-// flash (bonds.bin). g_connReplyMs (per-slot, rf_link sets the active one) is the live RF link state, shared
+// flash (bonds.cpp). g_connReplyMs (per-slot, rf_link sets the active one) is the live RF link state, shared
 // here so the USB feature handler can report per-slot connection status without depending on the RF layer.
 #pragma once
 #include <stdint.h>
@@ -33,6 +33,7 @@ extern unsigned long g_connReplyMs[NSLOT];
 extern volatile bool g_dirty; // bonds changed -> flush to flash from loop()
 
 bool recEmpty(const uint8_t *r);
+// call after InternalFS.begin()
 void loadBonds();
 void saveBonds();
 int bondedSlotCount();
