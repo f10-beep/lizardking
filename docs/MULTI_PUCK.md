@@ -17,9 +17,15 @@ Measured on two nice!nano boards and one Steam Controller 2:
   took the controller with no re-pairing, both ways. Each puck derives its
   own session address from the bond and its chip ID, so two pucks never
   collide on the air.
-- **The controller keeps one bond.** Pairing a puck in Steam writes new
-  IDs to the controller and the puck; every other puck is cut off (it
-  searched forever near the old puck). Re-pairing can never add a puck.
+- **The controller keeps one bond per slot.** Pairing a puck in Steam
+  writes new IDs to the controller and the puck; every other puck on that
+  slot is cut off (it searched forever near the old puck).
+- **The controller has two slots** (from OpenPuck's users and tools,
+  untested here): turned on with RB + A + Steam it uses slot 1, with
+  LB + A + Steam slot 2. A puck in each would let the user pick one as the
+  controller turns on. Pairing slot 2 fails for some, with Valve's puck
+  too; one report blames controller firmware that returns to slot 1 when
+  USB is plugged in (github.com/safijari/openpuck/issues/209).
 - **Which puck wins is not settled.** 4 ft apart, turning the controller
   on next to one: 2 of 2 went to the nearer; then about 15 tries mostly
   stayed with the main puck; another 15 mostly alternated; later it stayed
@@ -39,16 +45,20 @@ Measured on two nice!nano boards and one Steam Controller 2:
   that opens, even the puck without the controller. Harmless with a puck
   per room.
 
-## Copying a bond today (dev only)
+## Copying a bond
 
-`BD` on a paired puck's console prints each bond as a line for
-`LizardKing/seed_bond.h` (gitignored: it holds a controller's bond). Build
-and install the release UF2 on the new puck; on its first boot it wipes,
-finds no bond and loads the seed. Then `make build` again without the file.
+The puck's drive offers an install file that carries its bonds
+(docs/DESIGN.md, Installing, pairing and boot; README, A puck for another
+PC). Chosen over these:
 
-## Ideas, with their trade-offs
+- **Over the air, on a Guide chord.** No file to copy, but it costs a chord
+  and radio code, and an unpaired puck must listen while in Steam mode.
+- **Through the Guide.** Windows only, and the first essential feature to
+  need the Guide.
+- **Pairing each puck in Steam,** one per controller slot. Two pucks at
+  most, and pairing slot 2 is unreliable (above).
 
-Choosing the puck:
+## Choosing the puck: ideas, with their trade-offs
 
 - **Let the controller choose** (what happens today). No code. Probably
   right for rooms: the last puck keeps the controller while it's in range,
@@ -80,22 +90,6 @@ Choosing the puck:
 - **Flashing the controller** to remember several pucks: Valve's firmware,
   overwritten by Steam's updates, and a brick risk. Ruled out.
 
-Copying the bond to a new puck:
-
-- **Over the air, on a Guide chord.** The puck with the controller
-  broadcasts its bond for about 30 s; an unpaired puck nearby (on any USB
-  power) takes it and reboots into LizardKing. Puck-only, nothing new
-  revealed (the IDs are already in every beacon). Costs a chord and
-  radio code, and an unpaired puck must listen while in Steam mode.
-- **Through the Guide** (both pucks on one PC, the Guide copies over
-  serial). Easy, but the first essential feature to need the Guide.
-- **Pairing without Steam** (roadmap): the Guide writes a bond to the
-  wired controller itself, once we capture what Steam sends. Removes Steam
-  mode, but is the larger reverse-engineering job.
-- **Pairing each puck in Steam.** Disproved: one bond per controller.
-- **A puck serving a copy of its own firmware** on its drive. Dropped:
-  only a developer would use it, and the release UF2 already does it.
-
 ## Next time
 
 1. **Two rooms** (the upstairs PC): walk between rooms turning the
@@ -107,6 +101,6 @@ Copying the bond to a new puck:
    search, which tests the "last puck first" guess.
 3. **Add the controller's signal strength** (`g_linkRssi`) to the connect
    line, to see how far apart the pucks' views of it are.
-4. Before building any arbitration or over-the-air copy: check that the
-   controller ignores an unknown frame type on the discovery channel, and
-   that an unpaired puck can hear another puck's frames there.
+4. Before building any arbitration: check that the controller ignores an
+   unknown frame type on the discovery channel, and that the pucks hear
+   each other there.

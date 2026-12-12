@@ -3,7 +3,6 @@
 #include "rf_link.h"
 #include "haptics.h"
 #include "steam_commands.h"
-#include "bonds.h"
 #include "config.h"
 #include "link_log.h"
 #include "mode_lizardking.h" // g_lkTrace
@@ -121,7 +120,6 @@ static void tildeCommand(const char *a)
 //   TR        a test buzz at the current style and strength
 //   UP        reprint the boot line, with why the puck last reset
 //   EL        the RF link's recent events (link_log.h), oldest first
-//   BD        each bond as a line for seed_bond.h (dev: copying a bond)
 void serialConsolePoll()
 {
 	// long enough for a key map page (~K)
@@ -176,18 +174,6 @@ void serialConsolePoll()
 			printBoot();
 		} else if (!strcmp(line, "EL")) {
 			linkLogDump();
-		} else if (!strcmp(line, "BD")) {
-			for (int s = 0; s < NSLOT; s++) {
-				if (!g_slot[s].used)
-					continue;
-				Serial.printf("# bond %d: static const uint8_t "
-					      "k_seedBond[24] = {",
-					      s);
-				for (int i = 0; i < 24; i++)
-					Serial.printf(" 0x%02X,",
-						      g_slot[s].rec[i]);
-				Serial.println(" };");
-			}
 		}
 	}
 }

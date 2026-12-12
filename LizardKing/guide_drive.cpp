@@ -1,13 +1,15 @@
 // guide_drive.cpp -- LizardKing's read-only guide drive. See guide_drive.h.
 //
 // The volume is synthesized on the fly (no flash file system): a FAT12 boot
-// sector, FAT and root directory computed from two files that live in the
-// firmware image, the README below and the Guide's exe embedded at build time
-// as guide_exe.h.
+// sector, FAT and root directory computed from three files: the README below,
+// the Guide's exe embedded at build time as guide_exe.h, and an install file
+// made from the running firmware.
 #include <Arduino.h>
 #include <string.h>
 #include "Adafruit_TinyUSB.h"
 #include "guide_drive.h"
+#include "bonds.h"
+#include "config.h"
 
 #if __has_include("guide_exe.h")
 #include "guide_exe.h"
@@ -32,7 +34,20 @@ static const char README[] =
 	"Windows may say the program is from an unknown publisher: it is\r\n"
 	"not code-signed. Leave your security settings as they are.\r\n"
 	"\r\n"
-	"The drive hides itself once the Guide is running.\r\n";
+	"The drive hides itself once the Guide is running.\r\n"
+	"\r\n"
+	"\r\n"
+	"A puck for another PC\r\n"
+	"=====================\r\n"
+	"\r\n"
+	"LizardKing paired.uf2 makes another puck that works with the\r\n"
+	"controllers paired to this one. Double-tap the new board's reset\r\n"
+	"button and copy the file onto the drive that appears. It replaces\r\n"
+	"everything on that board.\r\n"
+	"\r\n"
+	"Don't pair the new puck in Steam: that can replace the pairing the\r\n"
+	"two share and cut this puck off. And keep the file to yourself: it\r\n"
+	"holds your controllers' pairing.\r\n";
 
 // 1 MB FAT12 volume, one 512-byte sector per cluster
 enum {
@@ -51,9 +66,28 @@ enum {
 #define FAT_DATE ((2026 - 1980) << 9 | 11 << 5 | 20)
 #define FAT_TIME (12 << 11)
 
+// The install file: this firmware as UF2 blocks, each a sector holding 256
+// bytes of flash, then the install block with this puck's bonds in it.
+enum { UF2_PAYLOAD = 256 };
+
+extern "C" {
+// the linker's: the image runs from the start of the app's flash through the
+// initial values of .data, which are stored from __etext on
+extern const uint8_t __flash_arduino_start[], __etext[];
+extern uint8_t __data_start__[], __data_end__[];
+}
+
+static uint32_t uf2Blocks()
+{
+	uint32_t image = (uint32_t)__etext - (uint32_t)__flash_arduino_start +
+			 (uint32_t)__data_end__ - (uint32_t)__data_start__;
+	return (image + UF2_PAYLOAD - 1) / UF2_PAYLOAD + 1;
+}
+
 struct DriveFile {
 	const char *longName;
 	const char shortName[12];
+	// null for the install file, which is made as it's read
 	const uint8_t *data;
 	uint32_t size;
 	uint16_t firstCluster, clusters;
@@ -64,6 +98,8 @@ static DriveFile s_files[] = {
 	  sizeof README - 1, 0, 0 },
 	{ "LizardKing Guide.exe", "LIZARD~1EXE", LizardKingGuide_exe,
 	  LizardKingGuide_exe_len, 0, 0 },
+	{ "LizardKing paired.uf2", "LIZARD~2UF2", nullptr, uf2Blocks() * SECTOR,
+	  0, 0 },
 };
 static const int NFILES = sizeof s_files / sizeof s_files[0];
 
@@ -206,6 +242,34 @@ static void fatSector(uint8_t *b, uint32_t index)
 	}
 }
 
+// b arrives zeroed; this runs on the usbd task, whose stack is tiny
+static void uf2Sector(uint8_t *b, uint32_t block)
+{
+	uint32_t blocks = uf2Blocks();
+	uint32_t at = (uint32_t)__flash_arduino_start + block * UF2_PAYLOAD;
+	if (block < blocks - 1) {
+		memcpy(b + 32, (const void *)at, UF2_PAYLOAD);
+	} else {
+		InstallBlock *install = (InstallBlock *)(b + 32);
+		install->stamp = INSTALL_FRESH;
+		for (int s = 0; s < NSLOT; s++)
+			if (g_slot[s].used)
+				memcpy(install->bonds[s], g_slot[s].rec, 24);
+		at = (uint32_t)&g_install;
+	}
+	put32(b, 0x0A324655);
+	put32(b + 4, 0x9E5D5157);
+	// the family ID below is present
+	put32(b + 8, 0x2000);
+	put32(b + 12, at);
+	put32(b + 16, UF2_PAYLOAD);
+	put32(b + 20, block);
+	put32(b + 24, blocks);
+	// nRF52840, as the Makefile's UF2_FAMILY
+	put32(b + 28, 0xADA52840);
+	put32(b + 508, 0x0AB16F30);
+}
+
 static void dataSector(uint8_t *b, uint32_t cluster)
 {
 	for (int i = 0; i < NFILES; i++) {
@@ -213,6 +277,10 @@ static void dataSector(uint8_t *b, uint32_t cluster)
 		if (cluster < f.firstCluster ||
 		    cluster >= f.firstCluster + f.clusters)
 			continue;
+		if (!f.data) {
+			uf2Sector(b, cluster - f.firstCluster);
+			return;
+		}
 		uint32_t at = (cluster - f.firstCluster) * SECTOR;
 		uint32_t n = f.size - at < SECTOR ? f.size - at : SECTOR;
 		memcpy(b, f.data + at, n);

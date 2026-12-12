@@ -48,11 +48,10 @@ Launch feature (in the first release): gyro aiming.
   test over, and measure the game with the Guide open over it, which
   uploads its whole picture about 60 times a second while the controller
   moves.
-- **One controller, a puck in each room.** Works today, dev only: a puck
-  holding a copy of the controller's bond takes it with no re-pairing,
-  and the controller keeps one bond, so it must be copied, never
-  re-paired. Which puck wins, the ways to choose and copy, and what to
-  try next: docs/MULTI_PUCK.md.
+- **One controller, a puck in each room.** A puck can copy itself
+  (README, A puck for another PC). Left: with two pucks in range, which one
+  gets the controller isn't settled. What we know, the ways to choose and
+  what to try next: docs/MULTI_PUCK.md.
 - **Wake on other PCs.** A PC that suspends the puck and allows wake keeps
   the controller on, and input wakes it (docs/DESIGN.md). Only Windows has
   shown that path, and only with the Xbox function disabled: try a Linux

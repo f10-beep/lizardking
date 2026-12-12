@@ -89,22 +89,29 @@ void loadCfg()
 	saveCfg();
 }
 
-// A UF2 install writes this block as the image has it (word 0 blank), and the
-// first boot after it stamps word 0, so every install starts unpaired. The dev
-// UF2 carries the block already stamped (Makefile, KEEP_BONDS), so the bonds
-// survive. Stamping our own image is safe only because a UF2 install records
-// no app CRC; a serial DFU upload records one, which the stamp would fail.
-__attribute__((section(".fresh_install"), aligned(256),
-	       used)) static const uint32_t g_freshInstall[64] = { 0xFFFFFFFFu };
+// A UF2 install writes this block as the image has it, and the first boot
+// after it clears the stamp, so every install starts with just the bonds it
+// brought. The dev UF2 carries the stamp already cleared (Makefile,
+// KEEP_BONDS), so the puck's own survive. Writing to our own image is safe only
+// because a UF2 install records no app CRC; a serial DFU upload records one,
+// which the cleared stamp would fail. Volatile: the compiler must read what the
+// install wrote, not the values below.
+__attribute__((section(".fresh_install"), aligned(256), used))
+const volatile InstallBlock g_install = { INSTALL_FRESH, {}, {} };
 
 void wipeOnFreshInstall()
 {
-	volatile const uint32_t *w = g_freshInstall;
-	if (*w != 0xFFFFFFFFu)
+	if (g_install.stamp != INSTALL_FRESH)
 		return;
 	InternalFS.format();
+	for (int s = 0; s < NSLOT; s++) {
+		for (int i = 0; i < 24; i++)
+			g_slot[s].rec[i] = g_install.bonds[s][i];
+		g_slot[s].used = !recEmpty(g_slot[s].rec);
+	}
+	saveBonds();
 	NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Wen << NVMC_CONFIG_WEN_Pos;
-	*(volatile uint32_t *)w = 0;
+	*(volatile uint32_t *)&g_install.stamp = 0;
 	while (!NRF_NVMC->READY) {
 	}
 	NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Ren << NVMC_CONFIG_WEN_Pos;

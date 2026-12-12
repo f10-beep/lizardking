@@ -6,6 +6,7 @@
 // chosen at boot by whether the puck holds a bond.
 #pragma once
 #include <stdint.h>
+#include "bonds.h"
 
 // USB presentations (g_usbMode), with upstream's numbers. LizardKing is the
 // product; Steam mode exists for pairing, which Steam performs through the
@@ -50,6 +51,22 @@ void loadCfg();
 void saveCfg();
 // call from loop()
 void cfgTask();
-// First boot after a UF2 install: wipe the file system (bonds and settings).
-// Call after InternalFS.begin(), before anything is loaded.
+
+// The part of the image an install uses to talk to its first boot. 256 bytes,
+// a whole UF2 block (Makefile, FRESH_INSTALL_BASE).
+struct InstallBlock {
+	// INSTALL_FRESH until the first boot clears it
+	uint32_t stamp;
+	// the bonds to start with, an empty record for none: all empty in the
+	// release, this puck's own in the copy its drive offers (guide_drive.h)
+	uint8_t bonds[NSLOT][24];
+	uint8_t unused[256 - 4 - NSLOT * 24];
+};
+// blank flash, so the stamp can be cleared without an erase
+#define INSTALL_FRESH 0xFFFFFFFFu
+extern const volatile InstallBlock g_install;
+
+// First boot after a UF2 install: wipe the file system (bonds and settings),
+// then save the bonds the install brought. Call after InternalFS.begin(),
+// before anything is loaded.
 void wipeOnFreshInstall();

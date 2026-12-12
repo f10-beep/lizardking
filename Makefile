@@ -48,8 +48,8 @@ GUIDE_H = $(SKETCH)/guide_exe.h
 CSC ?= /c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe
 
 # The install file is a UF2. The firmware wipes the pairing on its first boot
-# after an install (wipeOnFreshInstall); the dev UF2 carries that block already
-# stamped, and keeps the pairing.
+# after an install (wipeOnFreshInstall); the dev UF2 carries that block's stamp
+# already cleared, and keeps the pairing.
 ARDUINO_DATA := $(shell p="$$(arduino-cli config get directories.data)"; \
 	command -v cygpath >/dev/null && cygpath -m "$$p" || echo "$$p")
 UF2CONV = $(firstword $(wildcard \

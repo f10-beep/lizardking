@@ -1,8 +1,9 @@
 // guide_drive.h -- LizardKing's read-only "guide drive" (USB mass storage).
 //
 // The puck carries its Windows Guide (tools/guide) so it can be opened on any
-// PC: a small read-only FAT volume with the Guide's exe and a README. Nothing
-// runs by itself; the user opens the drive and starts the program. The drive
+// PC: a small read-only FAT volume with the Guide's exe, a README, and an
+// install file that makes another puck for the same controllers. Nothing runs
+// by itself; the user opens the drive and starts the program. The drive
 // stays "empty" (like a card reader without a card) until the user asks for
 // it (a medium press of the Guide button), so no host is ever shown it
 // uninvited. It goes away on the same press, when the Guide connects, or when

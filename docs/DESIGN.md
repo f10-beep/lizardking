@@ -19,7 +19,7 @@ One composite device, USB ID `1209:4C5A` (allocated by pid.codes):
 | 0 | Xbox 360 XInput pad (interface 0 of the genuine pad) | the most widely supported gamepad |
 | 1 | HID keyboard + mouse + media keys + Sleep / Power | needs no driver, so it works at login and in UAC prompts |
 | 2–3 | CDC serial | the Guide's link and the console (`~b` reboots into the UF2 bootloader for `make flash`) |
-| 4 | Mass storage: read-only guide drive | carries the Windows Guide to any PC (see Guide drive) |
+| 4 | Mass storage: read-only guide drive | carries the Windows Guide to any PC, and makes more pucks (see Guide drive) |
 
 - Windows' Xbox driver (`xusb22.inf`) only binds a composite interface
   through the compatible ID `USB\MS_COMP_XUSB10`, which interface 0
@@ -33,10 +33,18 @@ One composite device, USB ID `1209:4C5A` (allocated by pid.codes):
   install, including reinstalling the same file, starts unpaired: the image
   carries a 256-byte block (`.fresh_install`) that the install writes blank,
   and the first boot after it wipes the internal file system (bonds and
-  settings) and stamps the block. `make flash` installs the same way: `~b`
+  settings), saves any bonds the block carries (none in the release) and
+  stamps the block. `make flash` installs the same way: `~b`
   reboots the puck into its UF2 bootloader and the file is copied onto the
   drive. `make flash KEEP_BONDS=1` copies a dev UF2 that carries the block
   already stamped, so the bonds survive.
+- **A puck copies itself.** Pairing a second puck in Steam overwrites the
+  controller's bond with the first, unless the controller was turned on in
+  its other slot (docs/MULTI_PUCK.md); a copy of the bond serves both. The
+  guide drive offers `LizardKing paired.uf2`: the running firmware, with
+  this puck's bonds in that block. Installing it is the usual install, and
+  the new puck starts as LizardKing. No PC software and no choice to make,
+  on any OS.
 - The bootloader refuses UF2 writes to the file system itself (the 40 KB
   below it is reserved for app data), hence the stamp. Stamping the image
   works because a UF2 install records no app checksum. A serial DFU upload
@@ -410,8 +418,9 @@ around any of Windows' safeguards:
 - The puck is also a USB drive (interface 4) that reports "no disk", like a
   card reader without a card; Windows hides empty drives by default.
 - A medium press of the Guide button, with no Guide running, shows a
-  read-only volume, `LIZARDKING`, with `LizardKing Guide.exe` and a short
-  `README.txt`. The same press hides it again; the Guide connecting or the
+  read-only volume, `LIZARDKING`, with `LizardKing Guide.exe`, a short
+  `README.txt` and `LizardKing paired.uf2` (Installing, pairing and boot).
+  The same press hides it again; the Guide connecting or the
   puck being unplugged hides it too. No PC is ever shown the drive
   uninvited.
 - Nothing runs by itself and nothing starts at sign-in unless asked.
@@ -433,10 +442,10 @@ around any of Windows' safeguards:
 - The volume is synthesized on the fly (`LizardKing/guide_drive.cpp`): a FAT12
   boot sector, FAT and root directory computed from the README and the exe
   embedded at build time as `LizardKing/guide_exe.h` (generated with `xxd`,
-  gitignored). Writes are refused.
+  gitignored). The UF2 is made from flash as it's read: a UF2 block is 512
+  bytes, exactly one sector. Writes are refused.
 - `make build LIZARD_DRIVE=0` leaves the drive out entirely, as do builds
-  on machines without the .NET Framework (CI). `~d` on the console shows or
-  hides it.
+  on machines without the .NET Framework (CI).
 
 The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
 

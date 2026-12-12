@@ -97,6 +97,21 @@ app.
 
 Lost or replaced a controller? Install again: every install starts unpaired.
 
+### A puck for another PC
+
+Pairing a second puck in Steam normally replaces the controller's pairing
+with the first. Copy the first puck instead:
+
+1. Hold the controller's Steam button for half a second, so the guide drive
+   appears. If the Guide opens, quit it from its tray icon first.
+2. Plug in the new board and double-tap its reset button: its drive appears.
+3. Copy `LizardKing paired.uf2` from the guide drive onto it. The board
+   restarts as LizardKing, with every controller the first puck has.
+
+Keep the file to yourself: it holds your controllers' pairing. With both
+pucks on and in range, either may take the controller; unplug the one you
+aren't using if it picks the wrong one.
+
 Steam Input is optional. Leave it on to remap the gamepad per game (stick
 curves, bindings), or turn it off for a game that should read the Xbox pad
 directly (Properties → Controller → Disable Steam Input).
