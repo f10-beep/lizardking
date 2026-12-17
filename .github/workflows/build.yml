@@ -23,7 +23,13 @@ jobs:
       # a tag build checks out the tag, which gen_version.sh reads; adding
       # fetch-tags makes checkout fetch it twice and fail
       - uses: actions/checkout@v4
-      - uses: arduino/setup-arduino-cli@v2
+      # arduino/setup-arduino-cli@v2 exits with no error on windows-latest
+      - name: arduino-cli
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/arduino-cli.zip" \
+            https://downloads.arduino.cc/arduino-cli/arduino-cli_1.6.0_Windows_64bit.zip
+          7z x -o"$RUNNER_TEMP/arduino-cli" "$RUNNER_TEMP/arduino-cli.zip"
+          echo "$RUNNER_TEMP/arduino-cli" >> "$GITHUB_PATH"
       - name: Adafruit nRF52 core
         run: |
           arduino-cli core update-index --additional-urls "$ADAFRUIT_INDEX"
