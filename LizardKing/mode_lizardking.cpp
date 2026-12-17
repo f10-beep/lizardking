@@ -368,12 +368,19 @@ static bool bondAlive(int slot, unsigned long now)
 	       g_connReplyMs[slot] && now - g_connReplyMs[slot] <= LK_CONN_MS;
 }
 
+// The right pad's click held as the left button: a drag
+static bool dragging()
+{
+	return s_own[LY_CTRL] & TB_RPADC;
+}
+
 // Both pads = keyboard; anything else is the controller, whose pads are the
-// mouse. A click held into the keyboard stays held, so a drag can take a
-// modifier midway.
+// mouse. A drag keeps the controller, so the left thumb can land and carry
+// it on: the right thumb can't lift mid-click to reach further.
 static uint8_t layerFromTouch(uint32_t b)
 {
-	return (b & TB_LPADT) && (b & TB_RPADT) ? LY_KBD : LY_CTRL;
+	return (b & TB_LPADT) && (b & TB_RPADT) && !dragging() ? LY_KBD :
+								 LY_CTRL;
 }
 
 // ---- controller layer: the back buttons carry A/B/X/Y ----
@@ -964,8 +971,9 @@ static uint32_t deriveButtons(const PuckInput &in)
 {
 	static bool r, l, rt2, lt2;
 	bool rt = in.buttons & TB_RPADT, lt = in.buttons & TB_LPADT;
-	int16_t on = rt && lt ? LK_KEY_CLICK_ON : LK_CLICK_ON;
-	int16_t off = rt && lt ? LK_KEY_CLICK_OFF : LK_CLICK_OFF;
+	bool typing = layerFromTouch(in.buttons) == LY_KBD;
+	int16_t on = typing ? LK_KEY_CLICK_ON : LK_CLICK_ON;
+	int16_t off = typing ? LK_KEY_CLICK_OFF : LK_CLICK_OFF;
 	r = rt && (r ? in.rpz > off : in.rpz >= on);
 	l = lt && (l ? in.lpz > off : in.lpz >= on);
 	rt2 = rt2 ? in.rt > LK_TRIG_OFF : in.rt >= LK_TRIG_ON;
@@ -1410,34 +1418,43 @@ static void travelStep(int dx, int dy, int wheel)
 }
 
 // Outside the keyboard the pads are the mouse: right pad = pointer,
-// left pad = circular wheel. The gyro moves the pointer while the thumb is on
-// the right stick; the controller never reports that and the right pad touched
-// together.
+// left pad = circular wheel. During a drag the left pad moves the pointer
+// too. The gyro moves the pointer while the thumb is on the right stick; the
+// controller never reports that and the right pad touched together.
 static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 {
 	bool rTouch = in.buttons & TB_RPADT, lTouch = in.buttons & TB_LPADT;
 	bool mouse = touchLayer == LY_CTRL && s_layer == LY_CTRL;
 	bool stick = in.buttons & TB_RSTICKT, aiming = mouse && stick;
-	float px = (float)s_pad[PAD_R].dx / LK_PX_DIV;
-	float py = (float)-s_pad[PAD_R].dy / LK_PX_DIV;
+	bool drag = mouse && dragging();
+	float rx = (float)s_pad[PAD_R].dx / LK_PX_DIV;
+	float ry = (float)-s_pad[PAD_R].dy / LK_PX_DIV;
+	float lx = drag ? (float)s_pad[PAD_L].dx / LK_PX_DIV : 0;
+	float ly = drag ? (float)-s_pad[PAD_L].dy / LK_PX_DIV : 0;
 	float gx, gy, fx, fy;
 	gyroStep(in, aiming, &gx, &gy);
 	driveStep(s_pointer, LK_POINTER, mouse && (rTouch || stick), rTouch,
-		  px + gx, py + gy, &fx, &fy);
+		  rx + lx + gx, ry + ly + gy, &fx, &fy);
 	meterStep(PAD_R, s_pointer);
 	if (g_lkTrace && Serial.availableForWrite() > 60)
 		Serial.printf("R %lu %d %d %d %d %.1f %.1f\n",
 			      (unsigned long)now, rTouch ? 1 : 0, in.rpz,
 			      in.rpx, in.rpy, fx, fy);
-	// the ticks are the thumb's and the coast's, felt on the pad: none for
-	// the gyro's
-	if (!aiming)
-		moveTick(PAD_R, sqrtf(fx * fx + fy * fy), now);
+	// the ticks are the thumbs' and the coast's, each on its own pad: none
+	// for the gyro's
+	if (!aiming) {
+		float r = sqrtf(rx * rx + ry * ry);
+		float l = sqrtf(lx * lx + ly * ly);
+		float out = sqrtf(fx * fx + fy * fy);
+		float left = r + l > 0 ? out * l / (r + l) : 0;
+		moveTick(PAD_R, out - left, now);
+		moveTick(PAD_L, left, now);
+	}
 
 	s_carryX += fx;
 	s_carryY += fy;
 	int dx = wholeSteps(s_carryX, 1), dy = wholeSteps(s_carryY, 1);
-	int wheel = wheelStep(mouse, lTouch, now);
+	int wheel = wheelStep(mouse && !drag, lTouch, now);
 	meterStep(PAD_L, s_wheel);
 	travelStep(dx, dy, wheel);
 
