@@ -146,7 +146,7 @@ Two layers, and every hand position means one thing:
 
 | Thumbs on | Means |
 |-----------|-------|
-| both pads | keyboard |
+| both pads, outside a drag | keyboard |
 | anything else | controller: an Xbox gamepad whose pads are the mouse |
 
 - **The pads are always the mouse** outside the keyboard: the right pad
@@ -167,9 +167,14 @@ Two layers, and every hand position means one thing:
   meaning it had when pressed until released, so Ctrl or Shift pressed with
   both thumbs down stays held when the left thumb lifts: Ctrl-click,
   Shift-drag. Alt-Tab works within the keyboard layer.
-- A click held into the keyboard stays held, as any held button does, so
-  a drag can take a modifier midway: land the left thumb, press it on a
-  back button, lift the left thumb and carry on dragging.
+- **A drag stays in the controller.** While the right pad's click holds
+  the left button, a left thumb landing doesn't open the keyboard: the left
+  pad moves the pointer along with the right, so a drag carries on past the
+  right pad's edge, where the right thumb can't lift mid-click to start
+  again. Meanwhile the left pad doesn't scroll, and its click is still the
+  middle button. Letting go of the click with both thumbs down opens the
+  keyboard, as both pads always do. A modifier for a drag is held before it
+  starts: both thumbs down, the back button pressed, the left thumb lifted.
 - A layer change takes effect after 30 ms, so a brushed pad doesn't
   flicker the layer. Entering the keyboard plays a dull tone on both pads,
   leaving it a softer one.
@@ -190,7 +195,7 @@ Two layers, and every hand position means one thing:
 | QAM | right click (M2) | — |
 | Right pad | pointer | types |
 | Right pad click | left click (M1) | types |
-| Left pad | scroll | types |
+| Left pad | scroll (pointer during a drag) | types |
 | Left pad click | middle click (M3) | types |
 | Right stick, touched | the gyro moves the pointer | — |
 
