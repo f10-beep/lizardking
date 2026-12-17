@@ -237,7 +237,8 @@ namespace LizardKing
 		public const uint Left = 0x1000, Up = 0x2000, Select = 0x4000;
 		public const uint L3 = 0x8000, Steam = 0x10000, L4 = 0x20000;
 		public const uint L5 = 0x40000, LB = 0x80000, RPadT = 0x200000;
-		public const uint RPadC = 0x400000, RT = 0x800000;
+		public const uint RStickT = 0x100000, RPadC = 0x400000;
+		public const uint RT = 0x800000;
 		public const uint LPadT = 0x2000000, LPadC = 0x4000000;
 		public const uint LT = 0x8000000;
 		public const uint Dpad = Up | Down | Left | Right;
@@ -1854,11 +1855,12 @@ namespace LizardKing
 		public const float PadCant = 9;
 
 		// A pad as the mouse, in the pad's own frame: a surface that moves
-		// with what the PC gets, so the thumb's and the gyro's motion show
-		// on the right pad as the one they are, and the wheel on the left
+		// with what the PC gets, so the pointer shows on the right pad
+		// whether the thumb or the gyro moves it, and the wheel on the left
 		// (see MouseMotion). Dots for the pointer, ribs for the wheel; lit
-		// while the thumb is on the pad, since the output's own bursts
-		// flicker too fast to light by. The inner zone, best for
+		// while what drives it is touched (the right pad or, for the gyro,
+		// the right stick), since the output's own bursts flicker too fast
+		// to light by. The inner zone, best for
 		// fine motion, is two thirds of the pad while it moves fine and
 		// shrinks to one third at 1:1, which the band shows best.
 		static void MouseSurface(Graphics g, bool right, InputState inp,
@@ -1866,7 +1868,8 @@ namespace LizardKing
 					 Font padFont)
 		{
 			var m = right ? inp.Ball : inp.Wheel;
-			var c = inp.Has(right ? Btn.RPadT : Btn.LPadT) ? hiLine : hidden;
+			uint drives = right ? Btn.RPadT | Btn.RStickT : Btn.LPadT;
+			var c = inp.Has(drives) ? hiLine : hidden;
 			float side = 208 -
 				     (right ? inp.StraightR : inp.StraightL) * 104f / 31;
 			var st = g.Save();
@@ -2469,7 +2472,8 @@ namespace LizardKing
 		InputState PanelInput(int layer, bool on)
 		{
 			var inp = on ? input : new InputState();
-			const uint live = Btn.LPadT | Btn.RPadT | Btn.Steam;
+			const uint live =
+				Btn.LPadT | Btn.RPadT | Btn.RStickT | Btn.Steam;
 			inp.Buttons = input.Own(layer) | (on ? input.Buttons & live : 0);
 			if (layer == 0) {
 				inp.LT = on || inp.Has(Btn.LT) ? input.LT : 0;

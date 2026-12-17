@@ -656,10 +656,9 @@ struct Motion {
 	// 0 getting nowhere .. 1 straight; after the lift the brake's grip, from
 	// 0 a dead stop to 1 the lightest
 	float straight;
-	bool driving; // the thumb was, on the last report
+	bool driving; // the input was, on the last report
 	// px per report: the thumb's while it drives, then the output's
 	float vx, vy;
-	float gyroX, gyroY; // the gyro's while the thumb drives
 	uint32_t sampleUs; // when the pad last gave a new position
 };
 static Motion s_pointer, s_wheel;
@@ -679,8 +678,8 @@ static float motionGain(const Motion &m)
 	return LK_PAD_FINE + (1 - LK_PAD_FINE) * m.straight;
 }
 
-// Output movement for the input's, (dx, dy): the thumb's and the gyro's
-// together for the pointer, the thumb's round the pad for the wheel.
+// Output movement for the input's, (dx, dy): the thumb's or the gyro's for the
+// pointer, the thumb's round the pad for the wheel.
 // Straightness is how far the input got over the last window of travel,
 // against the window. Straight motion is 1:1 and closes the gap; motion that
 // gets nowhere is fine motion and leaves the gap alone. Everything goes by
@@ -727,10 +726,9 @@ static void averageVelocity(float *vx, float *vy, float dx, float dy,
 }
 
 // Keeps the velocity a lift would launch up to date: the thumb's per new
-// position (see LK_REPORT_US), the gyro's every report, since it reads anew.
-static void coastAim(Motion &m, float px, float py, float gx, float gy)
+// position (see LK_REPORT_US).
+static void coastAim(Motion &m, float px, float py)
 {
-	averageVelocity(&m.gyroX, &m.gyroY, gx, gy, 1);
 	uint32_t now = micros(), dt = now - m.sampleUs;
 	float reports = 1;
 	if (px || py) {
@@ -754,25 +752,25 @@ static float coastKeep(const Motion &m, const Brake &b)
 	return lost < hold ? 1 - lost / hold : 0;
 }
 
-// A pad's output movement this report, from its thumb's movement (px, py) and
-// the gyro's (gx, gy) while the thumb drives it, and coasting after.
+// The output movement this report, from the input's (dx, dy) while it drives,
+// and coasting after. Only a thumb on the pad launches a coast: the gyro stops
+// where the hand lets go, which is how its aim ratchets.
 static void driveStep(Motion &m, const Brake &b, bool driving, bool touch,
-		      float px, float py, float gx, float gy, float *fx,
-		      float *fy)
+		      float dx, float dy, float *fx, float *fy)
 {
 	if (driving) {
 		if (!m.driving) {
 			memset(&m, 0, sizeof m);
 			m.sampleUs = micros();
 		}
-		coastAim(m, px, py, gx, gy);
-		motionStep(m, px + gx, py + gy, fx, fy);
+		if (touch)
+			coastAim(m, dx, dy);
+		motionStep(m, dx, dy, fx, fy);
 	} else {
 		if (m.driving) {
-			// the gyro's part too, or the cursor would turn sharply
 			float k = motionGain(m);
-			m.vx = (m.vx + m.gyroX) * k;
-			m.vy = (m.vy + m.gyroY) * k;
+			m.vx *= k;
+			m.vy *= k;
 		}
 		// a thumb on the pad for the keyboard stops it too
 		if (touch)
@@ -1314,7 +1312,7 @@ static int wheelStep(bool mouse, bool touch, uint32_t now)
 	float round = r > 0 ? (x * pd.dy - y * pd.dx) / r / LK_PX_DIV : 0;
 	float f, none;
 	driveStep(s_wheel, LK_WHEEL, mouse && touch, touch,
-		  round * 2 / (1 + edge * edge), 0, 0, 0, &f, &none);
+		  round * 2 / (1 + edge * edge), 0, &f, &none);
 	moveTick(PAD_L, fabsf(f), now);
 
 	// carried in px, not in what the host counts, which it can change
@@ -1373,11 +1371,12 @@ static void gyroRest(const int16_t g[3])
 	n = 0;
 }
 
-// The gyro's movement this report, for motionStep to add to the thumb's: the
-// controller's own two axes (x right, z out of its face, so turning right and
-// tilting the top up read negative), less what they read at rest. The right
-// pad is the mouse, and gyro is a second input to it while the thumb is on the
-// pad: lifting the thumb pauses it, which is how the aim ratchets.
+// The gyro's movement this report, for the pointer while the thumb is on the
+// right stick: the controller's own two axes (x right, z out of its face, so
+// turning right and tilting the top up read negative), less what they read at
+// rest. The stick's touch, not the right pad's: a game that aims with the stick
+// keeps the thumb there, and the pad's pointer no longer drifts with the hands
+// on a moving train.
 static void gyroStep(const PuckInput &in, bool aiming, float *dx, float *dy)
 {
 	static uint32_t lastUs;
@@ -1411,27 +1410,29 @@ static void travelStep(int dx, int dy, int wheel)
 }
 
 // Outside the keyboard the pads are the mouse: right pad = pointer,
-// left pad = circular wheel.
+// left pad = circular wheel. The gyro moves the pointer while the thumb is on
+// the right stick; the controller never reports that and the right pad touched
+// together.
 static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 {
 	bool rTouch = in.buttons & TB_RPADT, lTouch = in.buttons & TB_LPADT;
 	bool mouse = touchLayer == LY_CTRL && s_layer == LY_CTRL;
-	bool driving = mouse && rTouch;
+	bool stick = in.buttons & TB_RSTICKT, aiming = mouse && stick;
 	float px = (float)s_pad[PAD_R].dx / LK_PX_DIV;
 	float py = (float)-s_pad[PAD_R].dy / LK_PX_DIV;
 	float gx, gy, fx, fy;
-	gyroStep(in, driving, &gx, &gy);
-	driveStep(s_pointer, LK_POINTER, driving, rTouch, px, py, gx, gy, &fx,
-		  &fy);
+	gyroStep(in, aiming, &gx, &gy);
+	driveStep(s_pointer, LK_POINTER, mouse && (rTouch || stick), rTouch,
+		  px + gx, py + gy, &fx, &fy);
 	meterStep(PAD_R, s_pointer);
 	if (g_lkTrace && Serial.availableForWrite() > 60)
 		Serial.printf("R %lu %d %d %d %d %.1f %.1f\n",
 			      (unsigned long)now, rTouch ? 1 : 0, in.rpz,
 			      in.rpx, in.rpy, fx, fy);
-	// the ticks are the thumb's and the coast's: none for the gyro's share
-	float pad = sqrtf(px * px + py * py), gyro = sqrtf(gx * gx + gy * gy);
-	float share = !driving ? 1 : pad > 0 ? pad / (pad + gyro) : 0;
-	moveTick(PAD_R, sqrtf(fx * fx + fy * fy) * share, now);
+	// the ticks are the thumb's and the coast's, felt on the pad: none for
+	// the gyro's
+	if (!aiming)
+		moveTick(PAD_R, sqrtf(fx * fx + fy * fy), now);
 
 	s_carryX += fx;
 	s_carryY += fy;
