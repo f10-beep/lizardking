@@ -150,10 +150,10 @@ Two layers, and every hand position means one thing:
 | anything else | controller: an Xbox gamepad whose pads are the mouse |
 
 - **The pads are always the mouse** outside the keyboard: the right pad
-  moves the pointer, with the gyro (see Gyro aiming), and its click is the
-  left button; the left pad scrolls and its click is the middle button.
-  Right click is QAM, between the pads, so the right thumb reaches both
-  main buttons.
+  moves the pointer and its click is the left button; the left pad scrolls
+  and its click is the middle button. The gyro moves the pointer too, while
+  the thumb is on the right stick (see Gyro aiming). Right click is QAM,
+  between the pads, so the right thumb reaches both main buttons.
 - **The buttons are always the gamepad's** outside the keyboard, so a
   button never changes meaning mid-game, except the face buttons: they sit
   beside the pointer and are always the desktop's. X and Y are back and
@@ -169,8 +169,7 @@ Two layers, and every hand position means one thing:
   Shift-drag. Alt-Tab works within the keyboard layer.
 - A click held into the keyboard stays held, as any held button does, so
   a drag can take a modifier midway: land the left thumb, press it on a
-  back button, lift the left thumb and carry on dragging. Long drags lean
-  on the gyro, since lifting the right thumb lets go of the click.
+  back button, lift the left thumb and carry on dragging.
 - A layer change takes effect after 30 ms, so a brushed pad doesn't
   flicker the layer. Entering the keyboard plays a dull tone on both pads,
   leaving it a softer one.
@@ -189,10 +188,11 @@ Two layers, and every hand position means one thing:
 | View / Menu | Start / Back | — |
 | Steam | the Guide button (see above) | chords only |
 | QAM | right click (M2) | — |
-| Right pad | pointer, with gyro | types |
+| Right pad | pointer | types |
 | Right pad click | left click (M1) | types |
 | Left pad | scroll | types |
 | Left pad click | middle click (M3) | types |
+| Right stick, touched | the gyro moves the pointer | — |
 
 The arrows, the page keys and the media keys are key map keys (see
 Keyboard layer). Typing reaches Enter by lifting the right thumb to A, or
@@ -204,17 +204,25 @@ can be held with the left hand while a thumb lifts to drive the cursor.
 
 ## Gyro aiming
 
-- **Gyro is part of the right pad:** while the thumb is on it, outside the
-  keyboard, the pad and the gyro both move the pointer, as on the original
-  Steam Controller. Their motion is added together before the pointer's
-  precision (Cursor and scroll), so it steadies thumb and hand as one. The
-  pad covers big moves, the gyro fine aim; lifting the thumb lets go of both,
-  so the aim ratchets; a turn still under way at the lift coasts on. A game that wants WASD gets it from Steam Input on the
-  gamepad's left stick, and still takes our mouse.
-- No switch: the thumb on the pad is the switch.
-- Not tied to the right stick's touch, as many gyro setups are: that suits
-  games where the stick and the gyro aim the same thing, and the right pad
-  is a better aim than a stick.
+- **Gyro is part of the right stick:** while the thumb is on the stick (its
+  touch, not a deflection), outside the keyboard, the gyro moves the
+  pointer. The stick stays the gamepad's, so a game can aim with the stick
+  and the gyro's mouse at once, as Steam Input's gyro-to-mouse setups do.
+  Lifting the thumb lets go of the gyro, so the aim ratchets, and the
+  pointer stops where the hand let go: a gyro turn doesn't coast. A game
+  that wants WASD gets it from Steam Input on the gamepad's left stick, and
+  still takes our mouse.
+- Not the right pad's touch: gyro players expect it on the stick, where the
+  thumb already is in a game, and a pad that carries the gyro moves with the
+  hands, so on a train or in a car the pointer drifted under a thumb that
+  held still. The right pad is the mouse alone.
+- The controller reports one touch per side and the stick wins: while the
+  stick is touched the right pad reads untouched. So the thumb and the gyro
+  never drive the pointer together, and a thumb moving from pad to stick
+  stops a coast as a thumb back on the pad does.
+- The gyro goes through the pointer's precision (Cursor and scroll), so
+  fine motion steadies it as it does the thumb. It makes no ticks.
+- No switch: the thumb on the stick is the switch.
 - The input is raw: the controller's own tilt (up and down) and its turn
   about its face (left and right), at 20 counts per degree, which fine
   motion brings down to 5. No smoothing, dead zones, speed curve or gravity
@@ -222,11 +230,11 @@ can be held with the left hand while a thumb lifts to drive the cursor.
   gave odd effects as the two interacted.
 - The controller's gyro reads 16.4 counts per degree per second. At rest a
   gyro can read a small constant turn, which would creep the cursor while
-  the thumb is on the pad; it differs between controllers and with
-  temperature. With the thumb off, a second in which no axis varies by more
-  than 4°/s is rest, and its average is subtracted from then on, kept per
-  controller until the puck restarts. The limit leaves room for noisier
-  sensors and steadier hands than the sample it was checked on (one
+  the thumb is on the stick; it differs between controllers and with
+  temperature. With the thumb off the stick, a second in which no axis
+  varies by more than 4°/s is rest, and its average is subtracted from then
+  on, kept per controller until the puck restarts. The limit leaves room for
+  noisier sensors and steadier hands than the sample it was checked on (one
   controller, one person): about 1°/s on a table, 9°/s or more in the hands.
 - Rest is judged by how steady the gyro reads, not by how near zero: that
   learns a large error as well as a small one. Judging by nearness to zero
@@ -307,14 +315,15 @@ switches, both on the Guide button:
   shows what the PC gets, not the raw input: in the gamepad panel each pad
   is a surface that moves exactly as far as the mouse it makes (dots
   rolling with the pointer on the right, ribs turning with the wheel on the
-  left), and the thumb is only a faint ring. So the thumb and the gyro show
-  as the one motion they are. Fast motion would strobe (a cell's step in one
+  left), and the thumb is only a faint ring. So the pointer shows as one
+  motion, whether the thumb or the gyro moves it. Fast motion would strobe (a cell's step in one
   frame reads as no step), so each mark is blurred by its step since the
   last frame, as a camera's shutter would, and an inner zone at 1:1 is
   ringed by a band zoomed out 4x, which still reads when the inner one is a
   blur. Each inner zone is two thirds of the pad while its thumb moves
   fine and shrinks to one third as it nears 1:1, so its size shows the
-  precision. A surface is lit while its thumb is on the pad, not while it
+  precision. A surface is lit while its thumb is on the pad (the right one
+  also while the thumb is on the right stick, for the gyro), not while it
   moves: the output comes in bursts too quick to light by. A held button
   stays lit in the panel of the layer
   it was pressed in, as it keeps acting there, even after the thumbs move
@@ -497,7 +506,7 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
 - **It stays absolute.** What fine motion holds back is kept as a gap, and
   straight motion pays it out, so over a touch the cursor returns to where
   1:1 would have it. A gap left when the thumb lifts is dropped.
-- **The math,** per movement d of the thumb and gyro together, in counts,
+- **The math,** per movement d of the thumb or the gyro, in counts,
   with X an eighth of the pad's width (79 counts):
   - straightness: s = (how far the input got over its last X of travel ÷ X)²,
     from 0 to 1. Squared because jitter never quite averages to 0. The path
@@ -521,11 +530,11 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   f is the float: the brake is light at speed and grips harder as it slows.
   The distance grows faster than the square of the speed, so light flicks
   stay short and hard ones go far. A thumb back on the pad stops it.
-- **The velocity is the thumb's and the gyro's together,** times the
-  pointer's speed as the thumb lifts, averaged over about 30 ms. The thumb's
-  is measured per new pad position: the pad refreshes the position only
-  every 2nd–3rd report and repeats it in between, and taken per report the
-  repeats read as stops. After the lift the gyro no longer moves the cursor.
+- **The velocity is the thumb's,** times the pointer's speed as the thumb
+  lifts, averaged over about 30 ms. It is measured per new pad position: the
+  pad refreshes the position only every 2nd–3rd report and repeats it in
+  between, and taken per report the repeats read as stops. The gyro leaves
+  none (Gyro aiming).
 - **No separate guard for the lift:** precision and the brake soften it.
   After fine motion the thumb rolling off moves the cursor at about a
   quarter speed, and hardly coasts. What is left is small
@@ -544,7 +553,8 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   the outer third, as if by angle; 19 at half way; and fading out at the
   center, as by distance. One smooth curve, with no zones and nothing to
   tune.
-- **Ticks:** both pads tick once per 24 counts of their output.
+- **Ticks:** both pads tick once per 24 counts of their output, the thumb's
+  and the coast's; the gyro's makes none.
 - **Wheel reports** go out on every 2nd input report at most, 125 a second, or
   sooner when one is full: some apps stutter on one every 4 ms, and a 120 Hz
   screen shows no more. Nothing is lost, only sent in larger steps. At one

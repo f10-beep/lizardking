@@ -19,14 +19,18 @@ pass.
 
 Launch feature (in the first release): gyro aiming.
 
-- **Gyro aiming** (launch): built, with the right pad (docs/DESIGN.md,
-  Gyro aiming). Felt right in Jumpspace once used to it; try another gyro
+- **Gyro aiming** (launch): built, on the right stick's touch
+  (docs/DESIGN.md, Gyro aiming). Felt right in Jumpspace on the right pad,
+  before it moved to the stick; try it there again, then another gyro
   shooter, then tune the sensitivity with a wider group, existing
   gyro players among them, before release (`make tune` sets them live).
 - **Lift-off.** Better since precision and the brake soften it, but a thumb
   rolling off the right pad still moves the cursor a little, even when
   settled on a target. Pressure can't tell it apart: it
   runs out before the touch does (docs/DESIGN.md, Cursor and scroll).
+- **Long drags.** They were settled with the gyro helping, and a drag holds
+  the right pad's click, so the gyro on the stick can't help any more. Check
+  the pad alone still reaches far enough.
 - **Pointer feel.** Precision, coasting and the gyro flick are settled by one
   person on one controller (docs/DESIGN.md, Cursor and scroll). Try them with
   a wider group before release, the brakes above all (`LK_POINTER`,
@@ -66,9 +70,8 @@ Launch feature (in the first release): gyro aiming.
   LizardKing is out; not needed for our own tuning, so deferred.
 
 Settled, so not to be reopened without a new reason: Steam Input works on
-its default settings (its Guide chords take real effort to trigger); long
-drags reach far with the pad and gyro; the pads' click thresholds already
-show where clicks are; next / previous track send the standard usages
+its default settings (its Guide chords take real effort to trigger); the
+pads' click thresholds already show where clicks are; next / previous track send the standard usages
 (play/pause works), so a report would be the first sign of trouble; a
 controller turned on wired stays wired (the Guide says to unplug and turn
 it back on), while one plugged in once on keeps LizardKing; the face
