@@ -67,10 +67,10 @@ Launch feature (in the first release): gyro aiming.
 
 Settled, so not to be reopened without a new reason: Steam Input works on
 its default settings (its Guide chords take real effort to trigger); long
-drags reach far with the pad and gyro; the pads' click thresholds already
-show where clicks are; next / previous track send the standard usages
-(play/pause works), so a report would be the first sign of trouble; a
-controller turned on wired stays wired (the Guide says to unplug and turn
-it back on), while one plugged in once on keeps LizardKing; the face
-buttons are the desktop's (back, forward, Enter, Esc), and the back
-buttons alone are the gamepad's A/B/X/Y.
+drags reach far with the left pad joining the right; the pads' click
+thresholds already show where clicks are; next / previous track send the
+standard usages (play/pause works), so a report would be the first sign of
+trouble; a controller turned on wired stays wired (the Guide says to
+unplug and turn it back on), while one plugged in once on keeps
+LizardKing; the face buttons are the desktop's (back, forward, Enter,
+Esc), and the back buttons alone are the gamepad's A/B/X/Y.
