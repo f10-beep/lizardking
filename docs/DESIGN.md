@@ -529,7 +529,7 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   - straightness: s = (how far the input got over its last X of travel ÷ X)²,
     from 0 to 1. Squared because jitter never quite averages to 0. The path
     starts each touch as a single point;
-  - pressing: h = 1 / (1 + (r / 10,000)²), with r how fast the pad's
+  - pressing: h = 1 / (1 + (r / 15,000)²), with r how fast the pad's
     pressure changes, in counts a second, either way;
   - the cursor moves by d·(¼ + ¾s)·h, plus a share (1 − e^(−s·|d|/X))·h of
     the gap;

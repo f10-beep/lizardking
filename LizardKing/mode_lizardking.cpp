@@ -54,7 +54,7 @@ static float LK_PAD_FINE = 0.25f;
 // PRESS_RATE, in counts per second, the motion counts half; PRESS_SHARP is
 // how suddenly it falls off around there, so the pressure's own noise barely
 // counts.
-static float LK_PRESS_RATE = 10000;
+static float LK_PRESS_RATE = 15000;
 static float LK_PRESS_SHARP = 2;
 
 // A lifted thumb leaves the output its velocity, averaged over about
