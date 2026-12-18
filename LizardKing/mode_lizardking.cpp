@@ -1432,13 +1432,15 @@ static int wheelStep(bool mouse, bool touch, int pz, uint32_t now)
 #define LK_GYRO_PER_DPS 16.4f
 // cursor counts per degree the controller turns, before motionStep
 static float LK_GYRO_SENS = 20.0f;
-// A gyro at rest can read a small constant turn, different on every controller
-// and with its temperature. It counts as at rest when no axis varies by more
-// than REST_RANGE raw counts (4 deg/s) over REST_N samples (1 s). The one
-// controller measured varied by about 1 deg/s on a table and by 9 or more in
-// one person's hands; the limit leaves room for noisier sensors and steadier
-// hands. How steady it reads, not how near zero, so a large error is learned
-// too.
+// A gyro at rest can read a small constant turn that would creep the cursor,
+// different on every controller and with its temperature. It counts as at rest
+// when no axis varies by more than REST_RANGE raw counts (4 deg/s) over REST_N
+// samples (1 s). The one controller measured varied by about 1 deg/s on a
+// table and by 9 or more in one person's hands; the limit leaves room for
+// noisier sensors and steadier hands.
+// Rest is judged by steadiness, not nearness to zero, so a large error is
+// learned too. What did not work: judging by nearness to zero took slow turns
+// in the hands for the error, so the cursor crept on the next touch.
 #define LK_GYRO_REST_N 250
 static int LK_GYRO_REST_RANGE = 66;
 // what each controller's gyro reads at rest: none until it has been at rest
@@ -1472,9 +1474,15 @@ static void gyroRest(const int16_t g[3])
 // The gyro's movement this report, for the pointer while the thumb is on the
 // right stick: the controller's own two axes (x right, z out of its face, so
 // turning right and tilting the top up read negative), less what they read at
-// rest. The stick's touch, not the right pad's: a game that aims with the stick
-// keeps the thumb there, and the pad's pointer no longer drifts with the hands
-// on a moving train.
+// rest. The stick's touch, not the right pad's: gyro players expect it on the
+// stick, where the thumb already is in a game (the stick stays the gamepad's),
+// and a pad carrying the gyro would drift with the hands on a train or in a
+// car.
+// Kept raw: no smoothing, dead zones, speed curve or gravity correction. What
+// did not work: smoothing and dead zones in front of motionStep gave odd
+// effects as the two interacted. motionStep adds a bounded offset of its own:
+// swinging out and back to the same heading can end about 20 counts (1 deg)
+// off in simulation, and levels off there however long the swinging goes on.
 static void gyroStep(const PuckInput &in, bool aiming, float *dx, float *dy)
 {
 	static uint32_t lastUs;
@@ -1510,7 +1518,9 @@ static void travelStep(int dx, int dy, int wheel)
 // In the mouse layer the pads are the mouse: right pad = pointer,
 // left pad = circular wheel. During a drag the left pad moves the pointer
 // too. The gyro moves the pointer while the thumb is on the right stick; the
-// controller never reports that and the right pad touched together.
+// controller reports one touch per side and the stick wins, so thumb and gyro
+// never drive the pointer together, and moving from pad to stick stops a coast
+// as landing back on the pad does.
 static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 {
 	bool rTouch = in.buttons & TB_RPADT, lTouch = in.buttons & TB_LPADT;
