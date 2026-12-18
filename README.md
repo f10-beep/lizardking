@@ -19,8 +19,8 @@ product: a full gamepad, mouse and keyboard, with or without Steam.
   Xbox pad while the trackpads are a tuned mouse: light clicks, precise
   aim, glide, momentum scroll, haptics. Rest both thumbs on the pads and they type
   every key a keyboard has. On a table, it's a full trackpad mouse.
-- **Gyro aiming in any game.** With a thumb on the right pad the gyro
-  moves the mouse too, so every game that aims with a mouse gets gyro aim,
+- **Gyro aiming in any game.** With a thumb resting on the right stick the
+  gyro moves the mouse, so every game that aims with a mouse gets gyro aim,
   no config needed.
 - **One consistent layout.** The same controller on the desktop, at the
   login screen and in games, so what your hands learn holds everywhere.
@@ -36,21 +36,22 @@ Going back to Valve's puck is a re-pair in Steam.
 
 ## How it works
 
-Both thumbs on the pads: keyboard. Anything else: an Xbox gamepad whose
-pads are the mouse.
+No thumb on a pad: an Xbox gamepad. One thumb on a pad: the mouse, with
+every button the desktop's. Both thumbs on the pads: keyboard.
 
-| Button | Controller layer | Keyboard layer |
-|---|---|---|
-| Right pad / click | pointer with gyro / left click | types |
-| Left pad / click | scroll / middle click | types |
-| QAM | right click | — |
-| A / B | Enter / Esc | — |
-| X / Y | back / forward | — |
-| L4 / L5 / R4 / R5 (back) | the gamepad's B / Y / A / X | Shift / Ctrl / Win / Alt |
-| LT / RT | triggers | Backspace / Space |
-| LB / RB | bumpers | Tab / Delete |
-| Sticks, d-pad, View, Menu | the gamepad's | — |
-| Steam | the Xbox Guide button; held, the LizardKing Guide | chords |
+| Button | Controller layer | Mouse layer | Keyboard layer |
+|---|---|---|---|
+| Right pad / click | — | pointer / left click | types |
+| Right stick, touched | the gyro moves the pointer | the gyro moves the pointer | — |
+| Left pad / click | — | scroll / middle click | types |
+| QAM | right click | right click | — |
+| A / B | Enter / Esc | Enter / Esc | — |
+| X / Y | back / forward | back / forward | — |
+| L4 / L5 / R4 / R5 (back) | the gamepad's B / Y / A / X | Shift / Ctrl / Win / Alt | Shift / Ctrl / Win / Alt |
+| LT / RT | triggers | Backspace / Space | Backspace / Space |
+| LB / RB | bumpers | Tab / Delete | Tab / Delete |
+| Sticks, d-pad, View, Menu | the gamepad's | — | — |
+| Steam | the Xbox Guide button; held, the LizardKing Guide | chords | chords |
 
 ## The keyboard
 

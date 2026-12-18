@@ -6,8 +6,8 @@
 // switches:
 //   Guide    a window showing the controller twice (gamepad, keyboard)
 //            with every button labelled, the key map,
-//            and the chords; the layer your thumbs select lights up as you
-//            use it. A medium press of the Guide button opens it, any
+//            and the chords; what your thumbs select lights up as you use
+//            it, the mouse (one pad) in both panels. A medium press of the Guide button opens it, any
 //            Guide press closes it.
 //   Key map  the keyboard overlay, shown while the Guide is closed and both
 //            thumbs are on the pads (Guide + A).
@@ -85,14 +85,14 @@ namespace LizardKing
 	// surfaces as drawn (see MouseMotion).
 	struct InputState
 	{
-		public uint Buttons, Own0, Own1;
+		public uint Buttons, Own0, Own1, Own2;
 		public int LT, RT, LX, LY, RX, RY, LPX, LPY, RPX, RPY;
 		public int MX, MY, MW, StraightR, StraightL;
 		public MouseMotion.Surface Ball, Wheel;
 
 		public uint Own(int layer)
 		{
-			return layer == 0 ? Own0 : Own1;
+			return layer == 0 ? Own0 : layer == 1 ? Own1 : Own2;
 		}
 
 		public bool Has(uint mask)
@@ -237,7 +237,8 @@ namespace LizardKing
 		public const uint Left = 0x1000, Up = 0x2000, Select = 0x4000;
 		public const uint L3 = 0x8000, Steam = 0x10000, L4 = 0x20000;
 		public const uint L5 = 0x40000, LB = 0x80000, RPadT = 0x200000;
-		public const uint RPadC = 0x400000, RT = 0x800000;
+		public const uint RStickT = 0x100000, RPadC = 0x400000;
+		public const uint RT = 0x800000;
 		public const uint LPadT = 0x2000000, LPadC = 0x4000000;
 		public const uint LT = 0x8000000;
 		public const uint Dpad = Up | Down | Left | Right;
@@ -830,7 +831,7 @@ namespace LizardKing
 						       f.Length >= 5 && f[4] != "0");
 				st.Hold = f.Length == 6 ? int.Parse(f[5]) : 0;
 				Hand(null, st);
-			} else if (f[0] == "KB" && f.Length >= 14) {
+			} else if (f[0] == "KB" && f.Length >= 15) {
 				var inp = new InputState();
 				inp.Buttons = Convert.ToUInt32(f[1], 16);
 				inp.LT = int.Parse(f[2]);
@@ -845,14 +846,15 @@ namespace LizardKing
 				inp.RPY = int.Parse(f[11]);
 				inp.Own0 = Convert.ToUInt32(f[12], 16);
 				inp.Own1 = Convert.ToUInt32(f[13], 16);
+				inp.Own2 = Convert.ToUInt32(f[14], 16);
 				// a firmware of another build may send other mouse
 				// fields: the buttons and sticks still light
-				if (f.Length == 19) {
-					inp.MX = int.Parse(f[14]);
-					inp.MY = int.Parse(f[15]);
-					inp.MW = int.Parse(f[16]);
-					inp.StraightR = int.Parse(f[17]);
-					inp.StraightL = int.Parse(f[18]);
+				if (f.Length == 20) {
+					inp.MX = int.Parse(f[15]);
+					inp.MY = int.Parse(f[16]);
+					inp.MW = int.Parse(f[17]);
+					inp.StraightR = int.Parse(f[18]);
+					inp.StraightL = int.Parse(f[19]);
 				}
 				Hand(inp, null);
 			} else if (f[0] == "KT" && f.Length == 9) {
@@ -965,7 +967,8 @@ namespace LizardKing
 			fake.Start();
 			int[] steps = { 4, 1, 4, 7, 8, 7, 4, 3, 4, 5 };
 			while (true) {
-				for (int layer = 0; layer < 2; layer++) {
+				foreach (int layer in new[] { 0, KeyOverlay.LayerMouse,
+							      KeyOverlay.LayerKbd }) {
 					var st = new PuckState(layer, 4, 4, false);
 					app.Post(delegate { app.OnState(st); });
 					Thread.Sleep(2500);
@@ -1347,7 +1350,7 @@ namespace LizardKing
 	// the Guide window's key map panel.
 	class KeyOverlay : Overlay
 	{
-		public const int LayerKbd = 1, Zones = 9, Center = 4;
+		public const int LayerKbd = 1, LayerMouse = 2, Zones = 9, Center = 4;
 		public const int PadR = 0, PadL = 1;
 		// zone index (NW N NE / W C E / SW S SE) -> position in the
 		// firmware's ring order (clockwise from N), -1 for the inert center
@@ -1854,11 +1857,12 @@ namespace LizardKing
 		public const float PadCant = 9;
 
 		// A pad as the mouse, in the pad's own frame: a surface that moves
-		// with what the PC gets, so the thumb's and the gyro's motion show
-		// on the right pad as the one they are, and the wheel on the left
+		// with what the PC gets, so the pointer shows on the right pad
+		// whether the thumb or the gyro moves it, and the wheel on the left
 		// (see MouseMotion). Dots for the pointer, ribs for the wheel; lit
-		// while the thumb is on the pad, since the output's own bursts
-		// flicker too fast to light by. The inner zone, best for
+		// while what drives it is touched (the right pad or, for the gyro,
+		// the right stick), since the output's own bursts flicker too fast
+		// to light by. The inner zone, best for
 		// fine motion, is two thirds of the pad while it moves fine and
 		// shrinks to one third at 1:1, which the band shows best.
 		static void MouseSurface(Graphics g, bool right, InputState inp,
@@ -1866,7 +1870,8 @@ namespace LizardKing
 					 Font padFont)
 		{
 			var m = right ? inp.Ball : inp.Wheel;
-			var c = inp.Has(right ? Btn.RPadT : Btn.LPadT) ? hiLine : hidden;
+			uint drives = right ? Btn.RPadT | Btn.RStickT : Btn.LPadT;
+			var c = inp.Has(drives) ? hiLine : hidden;
 			float side = 208 -
 				     (right ? inp.StraightR : inp.StraightL) * 104f / 31;
 			var st = g.Save();
@@ -1932,26 +1937,38 @@ namespace LizardKing
 			}
 		}
 
-		// layer: 0 controller, 1 keyboard (decides what the pads
-		// show); colours are already faded for inactive panels. Pressed
+		// panel: 0 controller, 1 keyboard (decides what the pads
+		// show); colours are already faded for inactive panels, and the
+		// controls in dark (Btn bits) are drawn in faded ink. Pressed
 		// controls fill with hiFill and outline with hiPen; sticks move,
 		// triggers fill as they are pulled, a dot follows each thumb on
 		// its pad.
-		public static void Draw(Graphics g, int layer, Color ink,
-					Color hidden, Font padFont,
-					InputState inp, Color hiFill, Color hiLine)
+		public static void Draw(Graphics g, int panel, Color ink,
+					Color hidden, uint dark, Color faded,
+					Font padFont, InputState inp, Color hiFill,
+					Color hiLine)
 		{
 			using (var body = new Pen(ink, 5))
-			using (var pen = new Pen(ink, 4))
-			using (var thin = new Pen(ink, 2.5f))
-			using (var dash = new Pen(hidden, 4))
+			using (var livePen = new Pen(ink, 4))
+			using (var liveThin = new Pen(ink, 2.5f))
+			using (var liveDash = new Pen(hidden, 4))
+			using (var fadedPen = new Pen(faded, 4))
+			using (var fadedThin = new Pen(faded, 2.5f))
+			using (var fadedDash = new Pen(faded, 4))
 			using (var hiPen = new Pen(hiLine, 5))
-			using (var inkB = new SolidBrush(ink))
 			using (var hiB = new SolidBrush(hiFill)) {
-				dash.DashPattern = new float[] { 3, 2.5f };
+				liveDash.DashPattern = new float[] { 3, 2.5f };
+				fadedDash.DashPattern = liveDash.DashPattern;
 				body.LineJoin = LineJoin.Round;
-				pen.LineJoin = LineJoin.Round;
+				livePen.LineJoin = LineJoin.Round;
+				fadedPen.LineJoin = LineJoin.Round;
 				hiPen.LineJoin = LineJoin.Round;
+				Func<uint, Pen> pen = m =>
+					(dark & m) != 0 ? fadedPen : livePen;
+				Func<uint, Pen> thin = m =>
+					(dark & m) != 0 ? fadedThin : liveThin;
+				Func<uint, Pen> dash = m =>
+					(dark & m) != 0 ? fadedDash : liveDash;
 				using (var p = Body())
 					g.DrawPath(body, p);
 				for (int s = -1; s <= 1; s += 2) {
@@ -1961,11 +1978,13 @@ namespace LizardKing
 					g.TranslateTransform(c.X, c.Y);
 					g.RotateTransform(s * 6);
 					using (var bp = RoundRect(0, 17, 230, 58, 24)) {
-						bool on = inp.Has(left ? Btn.LB : Btn.RB);
+						uint m = left ? Btn.LB : Btn.RB;
+						bool on = inp.Has(m);
 						if (on)
 							g.FillPath(hiB, bp);
-						g.DrawPath(on ? hiPen : pen, bp);
+						g.DrawPath(on ? hiPen : pen(m), bp);
 					}
+					uint tm = left ? Btn.LT : Btn.RT;
 					using (var t = Trigger()) {
 						int pull = Math.Min(left ? inp.LT : inp.RT, 31);
 						if (pull > 0) {
@@ -1976,10 +1995,7 @@ namespace LizardKing
 							g.FillRectangle(hiB, -100, -22 - h, 200, h);
 							g.Restore(clip);
 						}
-						g.DrawPath(inp.Has(left ? Btn.LT : Btn.RT) ?
-								   hiPen :
-								   pen,
-							   t);
+						g.DrawPath(inp.Has(tm) ? hiPen : pen(tm), t);
 					}
 					g.Restore(st);
 				}
@@ -1995,7 +2011,8 @@ namespace LizardKing
 					if (inp.Has(arm.M))
 						g.FillRectangle(hiB, arm.X, arm.Y, 2 * a, 2 * a);
 				using (var d = Cross(dx, dy, a))
-					g.DrawPath(inp.Has(Btn.Dpad) ? hiPen : pen, d);
+					g.DrawPath(inp.Has(Btn.Dpad) ? hiPen : pen(Btn.Dpad),
+						   d);
 
 				var pills = new[] {
 					new { M = Btn.Select, X = 472f, Y = 148f, W = 92f,
@@ -2011,7 +2028,7 @@ namespace LizardKing
 						bool on = inp.Has(pl.M);
 						if (on)
 							g.FillPath(hiB, r);
-						g.DrawPath(on ? hiPen : pen, r);
+						g.DrawPath(on ? hiPen : pen(pl.M), r);
 					}
 
 				var round = new[] {
@@ -2026,7 +2043,7 @@ namespace LizardKing
 					if (on)
 						g.FillEllipse(hiB, r.X - r.R, r.Y - r.R, 2 * r.R,
 							      2 * r.R);
-					g.DrawEllipse(on ? hiPen : pen, r.X - r.R, r.Y - r.R,
+					g.DrawEllipse(on ? hiPen : pen(r.M), r.X - r.R, r.Y - r.R,
 						      2 * r.R, 2 * r.R);
 				}
 
@@ -2039,20 +2056,21 @@ namespace LizardKing
 					      M = Btn.R3 },
 				};
 				foreach (var sk in sticks) {
-					g.DrawEllipse(pen, sk.X - 97, sk.Y - 97, 194, 194);
+					g.DrawEllipse(pen(sk.M), sk.X - 97, sk.Y - 97, 194, 194);
 					float cx = sk.X + sk.DX * travel;
 					float cy = sk.Y - sk.DY * travel;
 					bool click = inp.Has(sk.M);
 					bool moved = Math.Abs(sk.DX) > 2 || Math.Abs(sk.DY) > 2;
 					if (click)
 						g.FillEllipse(hiB, cx - 60, cy - 60, 120, 120);
-					g.DrawEllipse(click || moved ? hiPen : thin, cx - 60,
+					g.DrawEllipse(click || moved ? hiPen : thin(sk.M), cx - 60,
 						      cy - 60, 120, 120);
 				}
 
 				for (int i = 0; i < 2; i++) {
 					var c = i == 0 ? PadL : PadR;
-					bool touch = inp.Has(i == 0 ? Btn.LPadT : Btn.RPadT);
+					uint pm = i == 0 ? Btn.LPadT : Btn.RPadT;
+					bool touch = inp.Has(pm);
 					bool click = inp.Has(i == 0 ? Btn.LPadC : Btn.RPadC);
 					var st = g.Save();
 					g.TranslateTransform(c.X, c.Y);
@@ -2062,16 +2080,16 @@ namespace LizardKing
 						// touch
 						if (click)
 							g.FillPath(hiB, r);
-						g.DrawPath(click ? hiPen : pen, r);
+						g.DrawPath(click ? hiPen : pen(pm), r);
 					}
-					if (layer == 1) {
+					if (panel == 1) {
 						for (int k = 1; k < 3; k++) {
 							float o = -156 + k * 104;
-							g.DrawLine(thin, o, -156, o, 156);
-							g.DrawLine(thin, -156, o, 156, o);
+							g.DrawLine(thin(pm), o, -156, o, 156);
+							g.DrawLine(thin(pm), -156, o, 156, o);
 						}
 					}
-					if (layer == 0)
+					if (panel == 0)
 						MouseSurface(g, i == 1, inp, ink, hidden, hiLine,
 							     padFont);
 					if (touch) {
@@ -2080,11 +2098,11 @@ namespace LizardKing
 						// in the keyboard the thumb picks the key; as
 						// the mouse it only drives the surface, a
 						// faint ring
-						if (layer == 1) {
+						if (panel == 1) {
 							g.FillEllipse(hiB, px - 24, py - 24, 48, 48);
 							g.DrawEllipse(hiPen, px - 24, py - 24, 48, 48);
 						} else {
-							g.DrawEllipse(thin, px - 24, py - 24, 48, 48);
+							g.DrawEllipse(thin(pm), px - 24, py - 24, 48, 48);
 						}
 					}
 					g.Restore(st);
@@ -2101,7 +2119,7 @@ namespace LizardKing
 					if (on)
 						g.FillEllipse(hiB, bb.P.X - 60, bb.P.Y - 60, 120,
 							      120);
-					g.DrawEllipse(on ? hiPen : dash, bb.P.X - 60,
+					g.DrawEllipse(on ? hiPen : dash(bb.M), bb.P.X - 60,
 						      bb.P.Y - 60, 120, 120);
 				}
 			}
@@ -2218,25 +2236,39 @@ namespace LizardKing
 			switch (id) {
 			case "lt": return i.Has(Btn.LT) || i.LT > 2;
 			case "rt": return i.Has(Btn.RT) || i.RT > 2;
-			case "lb": return i.Has(Btn.LB);
-			case "rb": return i.Has(Btn.RB);
-			case "dpad": return i.Has(Btn.Dpad);
 			case "ls":
 				return i.Has(Btn.L3) || Math.Abs(i.LX) > 2 ||
 				       Math.Abs(i.LY) > 2;
 			case "rs":
 				return i.Has(Btn.R3) || Math.Abs(i.RX) > 2 ||
 				       Math.Abs(i.RY) > 2;
-			case "l4": return i.Has(Btn.L4);
-			case "l5": return i.Has(Btn.L5);
-			case "r4": return i.Has(Btn.R4);
-			case "r5": return i.Has(Btn.R5);
-			case "back": return i.Has(Btn.Select);
-			case "start": return i.Has(Btn.Start);
-			case "xbox": return i.Has(Btn.Steam);
-			case "qam": return i.Has(Btn.Qam);
 			}
-			return false;
+			return i.Has(Mask(id));
+		}
+
+		// the buttons a label names
+		public static uint Mask(string id)
+		{
+			switch (id) {
+			case "lt": return Btn.LT;
+			case "rt": return Btn.RT;
+			case "lb": return Btn.LB;
+			case "rb": return Btn.RB;
+			case "dpad": return Btn.Dpad;
+			case "ls": return Btn.L3;
+			case "rs": return Btn.R3;
+			case "l4": return Btn.L4;
+			case "l5": return Btn.L5;
+			case "r4": return Btn.R4;
+			case "r5": return Btn.R5;
+			// the face labels light one by one (Diamond)
+			case "face": return Btn.A | Btn.B | Btn.X | Btn.Y;
+			case "back": return Btn.Select;
+			case "start": return Btn.Start;
+			case "xbox": return Btn.Steam;
+			case "qam": return Btn.Qam;
+			}
+			return 0;
 		}
 
 		// face labels are "Y|X|B|A": drawn as a diamond like the buttons
@@ -2263,7 +2295,8 @@ namespace LizardKing
 
 	// The Guide: the gamepad on the left; the keyboard on the right,
 	// with the key map under it. The layer your thumbs select is outlined;
-	// the others stay readable but faded.
+	// the mouse layer outlines both, its pads, face buttons and QAM lit on
+	// the left and its keys on the right. The rest stays readable but faded.
 	class GuideWindow : Overlay
 	{
 		const int HeaderH = TitleBar.Height, Gap = 16;
@@ -2306,14 +2339,14 @@ namespace LizardKing
 				keys.Changed += delegate { Redraw(KeyArea()); };
 		}
 
-		// the panel in use, and the other one when a button held across
+		// the panels in use, and one not in use when a button held across
 		// a layer change (lit there) changed
 		public void OnInput(InputState inp)
 		{
-			int other = 1 - state.Layer;
-			Redraw(Panel(state.Layer));
-			if (inp.Own(other) != input.Own(other))
-				Redraw(Panel(other));
+			bool mouseHeld = inp.Own2 != input.Own2;
+			for (int i = 0; i < 2; i++)
+				if (InUse(i) || mouseHeld || inp.Own(i) != input.Own(i))
+					Redraw(Panel(i));
 			input = inp;
 		}
 
@@ -2325,12 +2358,37 @@ namespace LizardKing
 			Redraw(new Rectangle(0, 0, ClientSize.Width, HeaderH));
 		}
 
-		// how lit a panel is: 1 in use, Dim the other
+		// how lit a panel is: 1 in use, Dim otherwise
 		const double Dim = 0.4;
 
-		double Level(int layer)
+		double Level(int panel)
 		{
-			return state.Layer == layer ? 1 : Dim;
+			return InUse(panel) ? 1 : Dim;
+		}
+
+		// One pad is the mouse, which splits the controls between the
+		// panels: the pads, the gyro's stick touch, face buttons and QAM do
+		// what the controller
+		// panel says, the back, shoulder and trigger keys what the
+		// keyboard panel says, and the rest nothing, dark in both.
+		const uint MouseControls = Btn.LPadT | Btn.RPadT | Btn.LPadC |
+					   Btn.RPadC | Btn.RStickT | Btn.A |
+					   Btn.B | Btn.X | Btn.Y | Btn.Qam;
+		const uint KeyControls = Btn.L4 | Btn.L5 | Btn.R4 | Btn.R5 |
+					 Btn.LB | Btn.RB | Btn.LT | Btn.RT;
+
+		bool InUse(int panel)
+		{
+			return state.Layer == panel ||
+			       state.Layer == KeyOverlay.LayerMouse;
+		}
+
+		// the controls of a panel that do nothing in the layer in use
+		uint Dark(int panel)
+		{
+			if (state.Layer != KeyOverlay.LayerMouse)
+				return 0;
+			return ~(panel == 0 ? MouseControls : KeyControls);
 		}
 
 		public void OnState(PuckState st)
@@ -2461,19 +2519,31 @@ namespace LizardKing
 					     left);
 		}
 
-		// What a panel shows. Buttons light in the panel of the layer that
-		// owns them, so one held across a layer change stays lit where it
-		// acts. Only the panel in use follows thumbs and sticks. Triggers:
-		// the pull in the controller panel, and in the keyboard panel the
+		// What a panel shows. Buttons light in the panel where the layer
+		// that owns them says what they do, so one held across a layer
+		// change stays lit where it acts. Only a panel in use follows
+		// thumbs and sticks, and none of its dark controls unless held from
+		// before. Triggers: the
+		// pull in the controller panel, and in the keyboard panel the
 		// Space / Backspace key, on or off at the firmware's thresholds.
-		InputState PanelInput(int layer, bool on)
+		InputState PanelInput(int panel, bool on)
 		{
+			uint dark = Dark(panel);
 			var inp = on ? input : new InputState();
-			const uint live = Btn.LPadT | Btn.RPadT | Btn.Steam;
-			inp.Buttons = input.Own(layer) | (on ? input.Buttons & live : 0);
-			if (layer == 0) {
-				inp.LT = on || inp.Has(Btn.LT) ? input.LT : 0;
-				inp.RT = on || inp.Has(Btn.RT) ? input.RT : 0;
+			const uint live =
+				Btn.LPadT | Btn.RPadT | Btn.RStickT | Btn.Steam;
+			uint own = input.Own(panel) |
+				   input.Own2 & (panel == 0 ? MouseControls :
+							      KeyControls);
+			inp.Buttons = own | (on ? input.Buttons & live & ~dark : 0);
+			if ((dark & Btn.L3) != 0)
+				inp.LX = inp.LY = 0;
+			if ((dark & Btn.R3) != 0)
+				inp.RX = inp.RY = 0;
+			if (panel == 0) {
+				bool pull = on && (dark & Btn.LT) == 0;
+				inp.LT = pull || inp.Has(Btn.LT) ? input.LT : 0;
+				inp.RT = pull || inp.Has(Btn.RT) ? input.RT : 0;
 			} else {
 				inp.LT = inp.Has(Btn.LT) ? 31 : 0;
 				inp.RT = inp.Has(Btn.RT) ? 31 : 0;
@@ -2481,11 +2551,13 @@ namespace LizardKing
 			return inp;
 		}
 
-		void PaintController(Graphics g, int layer, string name)
+		void PaintController(Graphics g, int panel, string name)
 		{
-			var q = Panel(layer);
-			bool on = state.Layer == layer;
-			double k = Level(layer);
+			var q = Panel(panel);
+			bool on = InUse(panel);
+			double k = Level(panel);
+			uint dark = Dark(panel);
+			Color faded = Theme.Mix(Theme.Panel, Theme.Ink, Dim);
 			PaintFrame(g, q, k, name);
 			// faded panels mix their ink toward the panel colour
 			Color ink = Theme.Mix(Theme.Panel, Theme.Ink, k);
@@ -2495,7 +2567,7 @@ namespace LizardKing
 						 Math.Max(k, 0.8));
 			Color hiLine = Theme.Mix(Theme.Panel, Theme.Flash, Math.Max(k, 0.7));
 
-			RectangleF area = ArtArea(layer);
+			RectangleF area = ArtArea(panel);
 			var w = ControllerArt.World;
 			float s = Math.Min(area.Width / w.Width, area.Height / w.Height);
 			var st = g.Save();
@@ -2504,18 +2576,19 @@ namespace LizardKing
 					     area.Y + (area.Height - w.Height * s) / 2);
 			g.ScaleTransform(s, s);
 			g.TranslateTransform(-w.X, -w.Y);
-			var inp = PanelInput(layer, on);
-			ControllerArt.Draw(g, layer, ink, hidden, label, inp,
+			var inp = PanelInput(panel, on);
+			ControllerArt.Draw(g, panel, ink, hidden, dark, faded, label, inp,
 					   hiFill, hiLine);
-			PaintLabels(g, layer, ink, lead, hiLine, inp);
+			PaintLabels(g, panel, ink, faded, dark, lead, hiLine, inp);
 			g.Restore(st);
 		}
 
-		void PaintLabels(Graphics g, int layer, Color ink, Color lead,
-				 Color hi, InputState inp)
+		void PaintLabels(Graphics g, int panel, Color ink, Color faded,
+				 uint dark, Color lead, Color hi, InputState inp)
 		{
-			var text = Labels.Text[layer];
-			using (var normal = new SolidBrush(ink))
+			var text = Labels.Text[panel];
+			using (var live = new SolidBrush(ink))
+			using (var off = new SolidBrush(faded))
 			using (var lit = new SolidBrush(hi))
 			using (var pen = new Pen(lead, 2.5f)) {
 				pen.DashPattern = new float[] { 3, 3 };
@@ -2523,6 +2596,8 @@ namespace LizardKing
 					string t;
 					if (!text.TryGetValue(sl.Id, out t))
 						continue;
+					var normal = (dark & Labels.Mask(sl.Id)) != 0 ? off :
+											 live;
 					var b = Labels.Active(sl.Id, inp) ? lit : normal;
 					var a = sl.Anchor;
 					switch (sl.Side) {
@@ -2588,10 +2663,11 @@ namespace LizardKing
 				     new RectangleF(cx + dx, y - 35, 300, 70), left);
 		}
 
-		// fades like the other inactive panels
+		// lit only in the keyboard layer: in the mouse layer the
+		// keyboard panel's keys are lit, its key map dark
 		void PaintKeyMap(Graphics g, Rectangle q)
 		{
-			double k = Level(KeyOverlay.LayerKbd);
+			double k = state.Layer == KeyOverlay.LayerKbd ? 1 : Dim;
 			if (!keys.HasKeymap)
 				return;
 			RectangleF area = q;
@@ -2736,8 +2812,8 @@ namespace LizardKing
 			g.TranslateTransform(-Crop.X, -Crop.Y);
 			var inp = new InputState();
 			inp.Buttons = Btn.Steam;
-			ControllerArt.Draw(g, 0, Theme.Dim, Theme.Dim, padFont, inp,
-					   Theme.AccentFill, Theme.Flash);
+			ControllerArt.Draw(g, 0, Theme.Dim, Theme.Dim, 0, Theme.Dim,
+					   padFont, inp, Theme.AccentFill, Theme.Flash);
 			using (var arrow = new Pen(Theme.Flash, 18)) {
 				arrow.CustomEndCap = new AdjustableArrowCap(3, 3);
 				g.DrawLine(arrow, GuideX, Crop.Y + 20, GuideX,

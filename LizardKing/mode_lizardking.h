@@ -1,9 +1,9 @@
 // mode_lizardking.h -- the LizardKing presentation (MODE_LIZARDKING).
 //
 // One fixed layout on every host: a composite device presenting an Xbox 360
-// (XInput) pad plus a standard HID keyboard and mouse. Both pads touched =
-// the keyboard; anything else = the controller, whose pads are the mouse. A
-// held button keeps the layer it was pressed in until released.
+// (XInput) pad plus a standard HID keyboard and mouse. No pad touched = the
+// controller, one = the mouse, both = the keyboard. A held button keeps the
+// layer it was pressed in until released.
 // Design notes: docs/DESIGN.md.
 #pragma once
 #include "mode_xinput.h"

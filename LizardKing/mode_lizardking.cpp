@@ -123,13 +123,13 @@ static int LK_ZONE_HYST = 1300;
 // a bump on every zone change: what a sliding thumb counts
 static int LK_BUMP_DB = -12;
 static int LK_BUMP_DUR = 20;
-// A back or shoulder button pressed before both thumbs land is a gamepad
+// A back or shoulder button pressed before a thumb lands is a gamepad
 // button, not its key (Ctrl a moment early is Y), and both click alike: a tick
 // on that side's pad says the press went out as the key. The triggers need
 // none, their key has its own click. DUR 0 turns it off.
 static int LK_KEY_TICK_DB = -12;
 static int LK_KEY_TICK_DUR = 20;
-// triggers act as keys in the keyboard layer at a light pull (0..255)
+// triggers act as keys outside the controller layer at a light pull (0..255)
 static int LK_TRIG_ON = 24;
 static int LK_TRIG_OFF = 12;
 
@@ -139,7 +139,8 @@ static int LK_TRIG_OFF = 12;
 // a bond silent this long has dropped; matches the Xbox mode's window
 #define LK_CONN_MS 1200u
 
-enum { LY_CTRL, LY_KBD, LY_N };
+// the layer numbers the Guide sees: KS's layer and KB's ownN fields
+enum { LY_CTRL, LY_KBD, LY_MOUSE, LY_N };
 
 // Physical buttons that carry a meaning. Touch bits (pads, sticks, grips)
 // select layers and are never bound.
@@ -374,12 +375,22 @@ static bool bondAlive(int slot, unsigned long now)
 	       g_connReplyMs[slot] && now - g_connReplyMs[slot] <= LK_CONN_MS;
 }
 
-// Both pads = keyboard; anything else is the controller, whose pads are the
-// mouse. A click held into the keyboard stays held, so a drag can take a
-// modifier midway.
+// A pad's click held as a mouse button: a drag, left or middle
+static bool dragging()
+{
+	return s_own[LY_MOUSE] & LK_PADCLICK;
+}
+
+// No pad = controller; one pad = mouse, the pads moving it and every button
+// the desktop's, keys or nothing; both pads = keyboard. A drag keeps the
+// mouse, so the other thumb can land and carry it on: the clicking thumb
+// can't lift mid-click to reach further.
 static uint8_t layerFromTouch(uint32_t b)
 {
-	return (b & TB_LPADT) && (b & TB_RPADT) ? LY_KBD : LY_CTRL;
+	bool l = b & TB_LPADT, r = b & TB_RPADT;
+	if (l && r && !dragging())
+		return LY_KBD;
+	return l || r ? LY_MOUSE : LY_CTRL;
 }
 
 // ---- controller layer: the back buttons carry A/B/X/Y ----
@@ -417,30 +428,43 @@ static uint16_t gamepadButtons(uint32_t b)
 
 struct LkKey {
 	uint32_t tb;
-	uint8_t layer;
+	uint8_t layers; // ON_* bits: where the binding applies
 	uint8_t mod;
 	uint8_t key;
 };
+#define ON_CTRL (1u << LY_CTRL)
+#define ON_MOUSE (1u << LY_MOUSE)
+#define ON_KBD (1u << LY_KBD)
+
+// the held buttons that belong to any of these layers (ON_* bits)
+static uint32_t ownedIn(uint8_t layers)
+{
+	uint32_t own = 0;
+	for (int l = 0; l < LY_N; l++)
+		if (layers & (1u << l))
+			own |= s_own[l];
+	return own;
+}
 static const LkKey BUTTON_KEYS[] = {
-	// back buttons: modifiers. A held one stays a modifier when a thumb
-	// lifts to the pointer (Ctrl-click, Shift-drag). Shift over Ctrl on
-	// the left as on a keyboard; Alt mirrors Ctrl.
-	{ TB_L4, LY_KBD, KEYBOARD_MODIFIER_LEFTSHIFT, 0 },
-	{ TB_L5, LY_KBD, KEYBOARD_MODIFIER_LEFTCTRL, 0 },
-	{ TB_R4, LY_KBD, KEYBOARD_MODIFIER_LEFTGUI, 0 },
-	{ TB_R5, LY_KBD, KEYBOARD_MODIFIER_LEFTALT, 0 },
+	// back buttons: modifiers, from one thumb on a pad (Ctrl-click,
+	// Shift-drag). Shift over Ctrl on the left as on a keyboard; Alt
+	// mirrors Ctrl.
+	{ TB_L4, ON_MOUSE | ON_KBD, KEYBOARD_MODIFIER_LEFTSHIFT, 0 },
+	{ TB_L5, ON_MOUSE | ON_KBD, KEYBOARD_MODIFIER_LEFTCTRL, 0 },
+	{ TB_R4, ON_MOUSE | ON_KBD, KEYBOARD_MODIFIER_LEFTGUI, 0 },
+	{ TB_R5, ON_MOUSE | ON_KBD, KEYBOARD_MODIFIER_LEFTALT, 0 },
 	// index fingers: the keys typing needs between letters, reachable while
 	// the thumbs are on the pads
-	{ TB_R2, LY_KBD, 0, HID_KEY_SPACE },
-	{ TB_L2, LY_KBD, 0, HID_KEY_BACKSPACE },
-	{ TB_RB, LY_KBD, 0, HID_KEY_DELETE },
-	{ TB_LB, LY_KBD, 0, HID_KEY_TAB },
+	{ TB_R2, ON_MOUSE | ON_KBD, 0, HID_KEY_SPACE },
+	{ TB_L2, ON_MOUSE | ON_KBD, 0, HID_KEY_BACKSPACE },
+	{ TB_RB, ON_MOUSE | ON_KBD, 0, HID_KEY_DELETE },
+	{ TB_LB, ON_MOUSE | ON_KBD, 0, HID_KEY_TAB },
 	// face buttons, below the mouse's back and forward (see mouseStep):
 	// confirm and cancel where every gamepad menu has them, so a press out
 	// of habit does what it meant. Typing reaches Enter by lifting the
 	// right thumb.
-	{ TB_A, LY_CTRL, 0, HID_KEY_ENTER },
-	{ TB_B, LY_CTRL, 0, HID_KEY_ESCAPE },
+	{ TB_A, ON_CTRL | ON_MOUSE, 0, HID_KEY_ENTER },
+	{ TB_B, ON_CTRL | ON_MOUSE, 0, HID_KEY_ESCAPE },
 };
 
 // ---- keyboard layer: 3x3 zones per pad ----
@@ -662,13 +686,14 @@ struct Motion {
 	// 0 getting nowhere .. 1 straight; after the lift the brake's grip, from
 	// 0 a dead stop to 1 the lightest
 	float straight;
-	bool driving; // the thumb was, on the last report
+	bool driving; // the input was, on the last report
 	// px per report: the thumb's while it drives, then the output's
 	float vx, vy;
-	float gyroX, gyroY; // the gyro's while the thumb drives
 	uint32_t sampleUs; // when the pad last gave a new position
 };
-static Motion s_pointer, s_wheel;
+// s_drag is the left pad's share of the pointer during a drag: its own, so
+// that it coasts when the left thumb lifts while the right one holds the click
+static Motion s_pointer, s_drag, s_wheel;
 
 // each pad's straightness as the Guide shows it, eased
 static float s_meter[2];
@@ -685,8 +710,8 @@ static float motionGain(const Motion &m)
 	return LK_PAD_FINE + (1 - LK_PAD_FINE) * m.straight;
 }
 
-// Output movement for the input's, (dx, dy): the thumb's and the gyro's
-// together for the pointer, the thumb's round the pad for the wheel.
+// Output movement for the input's, (dx, dy): the thumb's or the gyro's for the
+// pointer, the thumb's round the pad for the wheel.
 // Straightness is how far the input got over the last window of travel,
 // against the window. Straight motion is 1:1 and closes the gap; motion that
 // gets nowhere is fine motion and leaves the gap alone. Everything goes by
@@ -733,10 +758,9 @@ static void averageVelocity(float *vx, float *vy, float dx, float dy,
 }
 
 // Keeps the velocity a lift would launch up to date: the thumb's per new
-// position (see LK_REPORT_US), the gyro's every report, since it reads anew.
-static void coastAim(Motion &m, float px, float py, float gx, float gy)
+// position (see LK_REPORT_US).
+static void coastAim(Motion &m, float px, float py)
 {
-	averageVelocity(&m.gyroX, &m.gyroY, gx, gy, 1);
 	uint32_t now = micros(), dt = now - m.sampleUs;
 	float reports = 1;
 	if (px || py) {
@@ -760,25 +784,25 @@ static float coastKeep(const Motion &m, const Brake &b)
 	return lost < hold ? 1 - lost / hold : 0;
 }
 
-// A pad's output movement this report, from its thumb's movement (px, py) and
-// the gyro's (gx, gy) while the thumb drives it, and coasting after.
+// The output movement this report, from the input's (dx, dy) while it drives,
+// and coasting after. Only a thumb on the pad launches a coast: the gyro stops
+// where the hand lets go, which is how its aim ratchets.
 static void driveStep(Motion &m, const Brake &b, bool driving, bool touch,
-		      float px, float py, float gx, float gy, float *fx,
-		      float *fy)
+		      float dx, float dy, float *fx, float *fy)
 {
 	if (driving) {
 		if (!m.driving) {
 			memset(&m, 0, sizeof m);
 			m.sampleUs = micros();
 		}
-		coastAim(m, px, py, gx, gy);
-		motionStep(m, px + gx, py + gy, fx, fy);
+		if (touch)
+			coastAim(m, dx, dy);
+		motionStep(m, dx, dy, fx, fy);
 	} else {
 		if (m.driving) {
-			// the gyro's part too, or the cursor would turn sharply
 			float k = motionGain(m);
-			m.vx = (m.vx + m.gyroX) * k;
-			m.vy = (m.vy + m.gyroY) * k;
+			m.vx *= k;
+			m.vy *= k;
 		}
 		// a thumb on the pad for the keyboard stops it too
 		if (touch)
@@ -959,6 +983,7 @@ static void releaseAll()
 	memset(s_pad, 0, sizeof s_pad);
 	memset(&s_gp, 0, sizeof s_gp);
 	memset(&s_pointer, 0, sizeof s_pointer);
+	memset(&s_drag, 0, sizeof s_drag);
 	memset(&s_wheel, 0, sizeof s_wheel);
 	s_prevBtn = 0;
 	s_layer = s_cand = LY_CTRL;
@@ -972,8 +997,9 @@ static uint32_t deriveButtons(const PuckInput &in)
 {
 	static bool r, l, rt2, lt2;
 	bool rt = in.buttons & TB_RPADT, lt = in.buttons & TB_LPADT;
-	int16_t on = rt && lt ? LK_KEY_CLICK_ON : LK_CLICK_ON;
-	int16_t off = rt && lt ? LK_KEY_CLICK_OFF : LK_CLICK_OFF;
+	bool typing = layerFromTouch(in.buttons) == LY_KBD;
+	int16_t on = typing ? LK_KEY_CLICK_ON : LK_CLICK_ON;
+	int16_t off = typing ? LK_KEY_CLICK_OFF : LK_CLICK_OFF;
 	r = rt && (r ? in.rpz > off : in.rpz >= on);
 	l = lt && (l ? in.lpz > off : in.lpz >= on);
 	rt2 = rt2 ? in.rt > LK_TRIG_OFF : in.rt >= LK_TRIG_ON;
@@ -1105,7 +1131,7 @@ static void holdGuard(uint32_t raw, const uint8_t zone[2])
 }
 
 // Trigger keys have no physical click at a light pull: pulse the pad on that
-// side on press and release, in the keyboard layer.
+// side on press and release, where they are keys.
 static void triggerPulses(uint32_t raw)
 {
 	static bool down[2], keyed[2];
@@ -1126,7 +1152,7 @@ static void keyTicks()
 	const uint32_t left = TB_L4 | TB_L5 | TB_LB;
 	const uint32_t right = TB_R4 | TB_R5 | TB_RB;
 	static uint32_t was;
-	uint32_t on = s_own[LY_KBD] & (left | right);
+	uint32_t on = ownedIn(ON_MOUSE | ON_KBD) & (left | right);
 	uint32_t pressed = on & ~was;
 	was = on;
 	if (!pressed || LK_KEY_TICK_DUR <= 0 || muted())
@@ -1160,7 +1186,7 @@ static void streamState(const uint8_t zone[2])
 {
 	// the Shift held, whether or not it reaches the host (the Guide holds
 	// the host's input while it's up, and its key map still shifts)
-	bool shift = s_own[LY_KBD] & TB_L4;
+	bool shift = ownedIn(ON_MOUSE | ON_KBD) & TB_L4;
 	// a bit per pad holding Sleep or Power, for the key map's fill
 	uint8_t hold = 0;
 	for (int i = 0; i < 2; i++)
@@ -1177,7 +1203,7 @@ static void streamState(const uint8_t zone[2])
 }
 
 // Live input for the Guide's controller drawing: "KB buttons lt rt lx ly rx
-// ry lpx lpy rpx rpy own0 own1 mx my mw fr fl" (buttons in hex as the Guide
+// ry lpx lpy rpx rpy own0 own1 own2 mx my mw fr fl" (buttons in hex as the Guide
 // sees them, with derived pad clicks and trigger bits; triggers 0..31; sticks
 // and pad positions -32..32, pads 0 when untouched; ownN in hex, the held
 // buttons that belong to layer N, so a button held across a layer change
@@ -1219,18 +1245,19 @@ static void streamInput(const PuckInput &in, uint32_t b, uint32_t now)
 	if (b == lastB && !memcmp(cur, last, sizeof cur) &&
 	    !memcmp(own, lastOwn, sizeof own))
 		return;
-	if (now - lastMs < 8 || !Serial || Serial.availableForWrite() < 104)
+	if (now - lastMs < 8 || !Serial || Serial.availableForWrite() < 114)
 		return;
 	lastB = b;
 	lastMs = now;
 	memcpy(last, cur, sizeof cur);
 	memcpy(lastOwn, own, sizeof own);
 	Serial.printf(
-		"KB %lx %d %d %d %d %d %d %d %d %d %d %lx %lx %d %d %d %d %d\n",
+		"KB %lx %d %d %d %d %d %d %d %d %d %d %lx %lx %lx %d %d %d %d %d\n",
 		(unsigned long)b, cur[0], cur[1], cur[2], cur[3], cur[4],
 		cur[5], cur[6], cur[7], cur[8], cur[9],
 		(unsigned long)own[LY_CTRL], (unsigned long)own[LY_KBD],
-		cur[10], cur[11], cur[12], cur[13], cur[14]);
+		(unsigned long)own[LY_MOUSE], cur[10], cur[11], cur[12],
+		cur[13], cur[14]);
 }
 
 void lkDumpKeymap()
@@ -1303,7 +1330,7 @@ static void keyboardStep()
 {
 	uint8_t mod = 0, keys[6] = {}, nk = 0;
 	for (const auto &k : BUTTON_KEYS) {
-		if (!(s_own[k.layer] & k.tb))
+		if (!(ownedIn(k.layers) & k.tb))
 			continue;
 		mod |= k.mod;
 		if (k.key && nk < 6)
@@ -1336,7 +1363,7 @@ static int wheelStep(bool mouse, bool touch, uint32_t now)
 	float round = r > 0 ? (x * pd.dy - y * pd.dx) / r / LK_PX_DIV : 0;
 	float f, none;
 	driveStep(s_wheel, LK_WHEEL, mouse && touch, touch,
-		  round * 2 / (1 + edge * edge), 0, 0, 0, &f, &none);
+		  round * 2 / (1 + edge * edge), 0, &f, &none);
 	moveTick(PAD_L, fabsf(f), now);
 
 	// carried in px, not in what the host counts, which it can change
@@ -1395,11 +1422,12 @@ static void gyroRest(const int16_t g[3])
 	n = 0;
 }
 
-// The gyro's movement this report, for motionStep to add to the thumb's: the
-// controller's own two axes (x right, z out of its face, so turning right and
-// tilting the top up read negative), less what they read at rest. The right
-// pad is the mouse, and gyro is a second input to it while the thumb is on the
-// pad: lifting the thumb pauses it, which is how the aim ratchets.
+// The gyro's movement this report, for the pointer while the thumb is on the
+// right stick: the controller's own two axes (x right, z out of its face, so
+// turning right and tilting the top up read negative), less what they read at
+// rest. The stick's touch, not the right pad's: a game that aims with the stick
+// keeps the thumb there, and the pad's pointer no longer drifts with the hands
+// on a moving train.
 static void gyroStep(const PuckInput &in, bool aiming, float *dx, float *dy)
 {
 	static uint32_t lastUs;
@@ -1432,50 +1460,61 @@ static void travelStep(int dx, int dy, int wheel)
 	s_travelW = fmodf(s_travelW, 65536.0f);
 }
 
-// Outside the keyboard the pads are the mouse: right pad = pointer,
-// left pad = circular wheel.
+// In the mouse layer the pads are the mouse: right pad = pointer,
+// left pad = circular wheel. During a drag the left pad moves the pointer
+// too. The gyro moves the pointer while the thumb is on the right stick; the
+// controller never reports that and the right pad touched together.
 static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 {
 	bool rTouch = in.buttons & TB_RPADT, lTouch = in.buttons & TB_LPADT;
-	bool mouse = touchLayer == LY_CTRL && s_layer == LY_CTRL;
-	bool driving = mouse && rTouch;
-	float px = (float)s_pad[PAD_R].dx / LK_PX_DIV;
-	float py = (float)-s_pad[PAD_R].dy / LK_PX_DIV;
-	float gx, gy, fx, fy;
-	gyroStep(in, driving, &gx, &gy);
-	driveStep(s_pointer, LK_POINTER, driving, rTouch, px, py, gx, gy, &fx,
-		  &fy);
+	// the pointer moves outside the keyboard: by the pads in the mouse
+	// layer, by the gyro in the controller layer too
+	bool pointing = touchLayer != LY_KBD && s_layer != LY_KBD;
+	bool stick = in.buttons & TB_RSTICKT, aiming = pointing && stick;
+	bool drag = pointing && dragging();
+	float rx = (float)s_pad[PAD_R].dx / LK_PX_DIV;
+	float ry = (float)-s_pad[PAD_R].dy / LK_PX_DIV;
+	float lx = (float)s_pad[PAD_L].dx / LK_PX_DIV;
+	float ly = (float)-s_pad[PAD_L].dy / LK_PX_DIV;
+	float gx, gy, fx, fy, lfx, lfy;
+	gyroStep(in, aiming, &gx, &gy);
+	driveStep(s_pointer, LK_POINTER, pointing && (rTouch || stick), rTouch,
+		  rx + gx, ry + gy, &fx, &fy);
+	driveStep(s_drag, LK_POINTER, drag && lTouch, lTouch, lx, ly, &lfx,
+		  &lfy);
 	meterStep(PAD_R, s_pointer);
 	if (g_lkTrace && Serial.availableForWrite() > 60)
 		Serial.printf("R %lu %d %d %d %d %.1f %.1f\n",
 			      (unsigned long)now, rTouch ? 1 : 0, in.rpz,
 			      in.rpx, in.rpy, fx, fy);
-	// the ticks are the thumb's and the coast's: none for the gyro's share
-	float pad = sqrtf(px * px + py * py), gyro = sqrtf(gx * gx + gy * gy);
-	float share = !driving ? 1 : pad > 0 ? pad / (pad + gyro) : 0;
-	moveTick(PAD_R, sqrtf(fx * fx + fy * fy) * share, now);
+	// the ticks are the thumbs' and the coasts', each on its own pad: none
+	// for the gyro's
+	if (!aiming)
+		moveTick(PAD_R, sqrtf(fx * fx + fy * fy), now);
+	moveTick(PAD_L, sqrtf(lfx * lfx + lfy * lfy), now);
 
-	s_carryX += fx;
-	s_carryY += fy;
+	s_carryX += fx + lfx;
+	s_carryY += fy + lfy;
 	int dx = wholeSteps(s_carryX, 1), dy = wholeSteps(s_carryY, 1);
-	int wheel = wheelStep(mouse, lTouch, now);
+	int wheel = wheelStep(pointing && !drag, lTouch, now);
 	meterStep(PAD_L, s_wheel);
 	travelStep(dx, dy, wheel);
 
 	uint8_t mbtn = 0;
-	if (s_own[LY_CTRL] & TB_RPADC)
+	uint32_t own = ownedIn(ON_CTRL | ON_MOUSE);
+	if (own & TB_RPADC)
 		mbtn |= MOUSE_BUTTON_LEFT;
-	if (s_own[LY_CTRL] & TB_LPADC)
+	if (own & TB_LPADC)
 		mbtn |= MOUSE_BUTTON_MIDDLE;
 	// QAM, between the pads, puts right click in reach of the thumb that
 	// drives the pointer
-	if (s_own[LY_CTRL] & TB_QAM)
+	if (own & TB_QAM)
 		mbtn |= MOUSE_BUTTON_RIGHT;
 	// back and forward on the face's upper pair, back on the left as in a
 	// browser
-	if (s_own[LY_CTRL] & TB_X)
+	if (own & TB_X)
 		mbtn |= MOUSE_BUTTON_BACKWARD;
-	if (s_own[LY_CTRL] & TB_Y)
+	if (own & TB_Y)
 		mbtn |= MOUSE_BUTTON_FORWARD;
 	sendMouse(mbtn, dx, dy, wheel);
 }

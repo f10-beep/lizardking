@@ -27,8 +27,8 @@ rf_link.cpp          the controller protocol: discovery, bonding, the poll
                      (triton.h), relaying host commands
    │
    ▼  g_active->onReport45(slot, …)          (controllers.h)
-mode_lizardking.cpp  LizardKing: layers (both pads = keyboard, else the
-                     gamepad, its pads the mouse), pointer, scroll, keyboard
+mode_lizardking.cpp  LizardKing: layers (no pad = gamepad, one pad = mouse,
+                     both pads = keyboard), pointer, scroll, keyboard
                      zones, the Guide button and its chords, the Guide's
                      serial protocol
    ├─ mode_xinput.cpp   XInput class driver, bond selection, rumble
