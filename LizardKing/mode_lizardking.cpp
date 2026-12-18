@@ -668,7 +668,9 @@ struct Motion {
 	float vx, vy;
 	uint32_t sampleUs; // when the pad last gave a new position
 };
-static Motion s_pointer, s_wheel;
+// s_drag is the left pad's share of the pointer during a drag: its own, so
+// that it coasts when the left thumb lifts while the right one holds the click
+static Motion s_pointer, s_drag, s_wheel;
 
 // each pad's straightness as the Guide shows it, eased
 static float s_meter[2];
@@ -958,6 +960,7 @@ static void releaseAll()
 	memset(s_pad, 0, sizeof s_pad);
 	memset(&s_gp, 0, sizeof s_gp);
 	memset(&s_pointer, 0, sizeof s_pointer);
+	memset(&s_drag, 0, sizeof s_drag);
 	memset(&s_wheel, 0, sizeof s_wheel);
 	s_prevBtn = 0;
 	s_layer = s_cand = LY_CTRL;
@@ -1429,30 +1432,27 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 	bool drag = mouse && dragging();
 	float rx = (float)s_pad[PAD_R].dx / LK_PX_DIV;
 	float ry = (float)-s_pad[PAD_R].dy / LK_PX_DIV;
-	float lx = drag ? (float)s_pad[PAD_L].dx / LK_PX_DIV : 0;
-	float ly = drag ? (float)-s_pad[PAD_L].dy / LK_PX_DIV : 0;
-	float gx, gy, fx, fy;
+	float lx = (float)s_pad[PAD_L].dx / LK_PX_DIV;
+	float ly = (float)-s_pad[PAD_L].dy / LK_PX_DIV;
+	float gx, gy, fx, fy, lfx, lfy;
 	gyroStep(in, aiming, &gx, &gy);
 	driveStep(s_pointer, LK_POINTER, mouse && (rTouch || stick), rTouch,
-		  rx + lx + gx, ry + ly + gy, &fx, &fy);
+		  rx + gx, ry + gy, &fx, &fy);
+	driveStep(s_drag, LK_POINTER, drag && lTouch, lTouch, lx, ly, &lfx,
+		  &lfy);
 	meterStep(PAD_R, s_pointer);
 	if (g_lkTrace && Serial.availableForWrite() > 60)
 		Serial.printf("R %lu %d %d %d %d %.1f %.1f\n",
 			      (unsigned long)now, rTouch ? 1 : 0, in.rpz,
 			      in.rpx, in.rpy, fx, fy);
-	// the ticks are the thumbs' and the coast's, each on its own pad: none
+	// the ticks are the thumbs' and the coasts', each on its own pad: none
 	// for the gyro's
-	if (!aiming) {
-		float r = sqrtf(rx * rx + ry * ry);
-		float l = sqrtf(lx * lx + ly * ly);
-		float out = sqrtf(fx * fx + fy * fy);
-		float left = r + l > 0 ? out * l / (r + l) : 0;
-		moveTick(PAD_R, out - left, now);
-		moveTick(PAD_L, left, now);
-	}
+	if (!aiming)
+		moveTick(PAD_R, sqrtf(fx * fx + fy * fy), now);
+	moveTick(PAD_L, sqrtf(lfx * lfx + lfy * lfy), now);
 
-	s_carryX += fx;
-	s_carryY += fy;
+	s_carryX += fx + lfx;
+	s_carryY += fy + lfy;
 	int dx = wholeSteps(s_carryX, 1), dy = wholeSteps(s_carryY, 1);
 	int wheel = wheelStep(mouse && !drag, lTouch, now);
 	meterStep(PAD_L, s_wheel);
