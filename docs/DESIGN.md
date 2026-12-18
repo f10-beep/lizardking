@@ -213,48 +213,15 @@ are held with the left hand while a thumb drives the cursor.
 
 ## Gyro aiming
 
-- **Gyro is part of the right stick:** while the thumb is on the stick (its
-  touch, not a deflection), outside the keyboard, the gyro moves the
-  pointer. The stick stays the gamepad's, so a game can aim with the stick
-  and the gyro's mouse at once, as Steam Input's gyro-to-mouse setups do.
-  Lifting the thumb lets go of the gyro, so the aim ratchets, and the
-  pointer stops where the hand let go: a gyro turn doesn't coast. A game
-  that wants WASD gets it from Steam Input on the gamepad's left stick, and
-  still takes our mouse.
-- Not the right pad's touch: gyro players expect it on the stick, where the
-  thumb already is in a game, and a pad that carries the gyro moves with the
-  hands, so on a train or in a car the pointer drifted under a thumb that
-  held still. The right pad is the mouse alone.
-- The controller reports one touch per side and the stick wins: while the
-  stick is touched the right pad reads untouched. So the thumb and the gyro
-  never drive the pointer together, and a thumb moving from pad to stick
-  stops a coast as a thumb back on the pad does.
-- The gyro goes through the pointer's precision (Cursor and scroll), so
-  fine motion steadies it as it does the thumb. It makes no ticks.
-- No switch: the thumb on the stick is the switch.
-- The input is raw: the controller's own tilt (up and down) and its turn
-  about its face (left and right), at 20 counts per degree, which fine
-  motion brings down to 5. No smoothing, dead zones, speed curve or gravity
-  correction: smoothing and dead zones in front of the pointer's precision
-  gave odd effects as the two interacted.
-- The controller's gyro reads 16.4 counts per degree per second. At rest a
-  gyro can read a small constant turn, which would creep the cursor while
-  the thumb is on the stick; it differs between controllers and with
-  temperature. With the thumb off the stick, a second in which no axis
-  varies by more than 4°/s is rest, and its average is subtracted from then
-  on, kept per controller until the puck restarts. The limit leaves room for
-  noisier sensors and steadier hands than the sample it was checked on (one
-  controller, one person): about 1°/s on a table, 9°/s or more in the hands.
-- Rest is judged by how steady the gyro reads, not by how near zero: that
-  learns a large error as well as a small one. Judging by nearness to zero
-  took slow turns in the hands for the error, and the cursor then crept on
-  the next touch.
-- The pointer's precision adds an offset of its own: swinging out and back
-  to the same heading can end about 20 counts (1°) off in simulation. It
-  levels off there however long the swinging goes on.
-- The puck asks the controller for raw IMU samples on every connect in
-  LizardKing (Steam can leave them switched off, and the setting persists
-  in the controller).
+While the thumb touches the right stick (outside the keyboard), the gyro moves
+the pointer with no coast, so lifting the thumb ratchets the aim; there is no
+separate switch. The stick stays the gamepad's, so a game can aim with stick
+and gyro at once (as Steam Input's gyro-to-mouse setups do), and a game that
+wants WASD gets it from Steam Input on the left stick while still taking our
+mouse.
+
+See `gyroStep` and `gyroRest` in `LizardKing/mode_lizardking.cpp`, and
+`imuForceRaw` in `LizardKing/haptics.cpp`.
 
 ## Keyboard layer (prototype)
 
