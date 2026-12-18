@@ -1787,16 +1787,22 @@ void LizardKingController::task()
 
 void lkSetKeymapPage(const char *a)
 {
-	char *e;
-	long pad = strtol(a, &e, 16), zone = strtol(e, &e, 16);
-	uint8_t page[8];
-	for (int k = 0; k < 8; k++)
-		page[k] = (uint8_t)strtol(e, &e, 16);
-	if (pad < 0 || pad > 1 || zone < 0 || zone >= Z_COUNT) {
+	// pad, zone, k0..k7: strtol reads a missing number as 0, so a short
+	// line would erase keys instead of being refused
+	long v[10] = {};
+	int n = 0;
+	for (char *e; n < 10; n++, a = e) {
+		v[n] = strtol(a, &e, 16);
+		if (e == a)
+			break;
+	}
+	long pad = v[0], zone = v[1];
+	if (n < 10 || pad < 0 || pad > 1 || zone < 0 || zone >= Z_COUNT) {
 		Serial.printf("# ~K pad zone k0..k7 (hex)\n");
 		return;
 	}
-	memcpy(s_keymap[pad][zone], page, sizeof page);
+	for (int k = 0; k < 8; k++)
+		s_keymap[pad][zone][k] = (uint8_t)v[2 + k];
 	s_statusMs = 0;
 }
 
