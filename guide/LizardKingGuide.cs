@@ -6,8 +6,8 @@
 // switches:
 //   Guide    a window showing the controller twice (gamepad, keyboard)
 //            with every button labelled, the key map,
-//            and the chords; what your thumbs select lights up as you
-//            use it, the mouse (one pad) in both panels. A medium press of the Guide button opens it, any
+//            and the chords; what your thumbs select lights up as you use
+//            it, the mouse (one pad) in both panels. A medium press of the Guide button opens it, any
 //            Guide press closes it.
 //   Key map  the keyboard overlay, shown while the Guide is closed and both
 //            thumbs are on the pads (Guide + A).
@@ -1938,13 +1938,13 @@ namespace LizardKing
 			}
 		}
 
-		// layer: 0 controller, 1 keyboard (decides what the pads
+		// panel: 0 controller, 1 keyboard (decides what the pads
 		// show); colours are already faded for inactive panels, and the
 		// controls in dark (Btn bits) are drawn in faded ink. Pressed
 		// controls fill with hiFill and outline with hiPen; sticks move,
 		// triggers fill as they are pulled, a dot follows each thumb on
 		// its pad.
-		public static void Draw(Graphics g, int layer, Color ink,
+		public static void Draw(Graphics g, int panel, Color ink,
 					Color hidden, uint dark, Color faded,
 					Font padFont, InputState inp, Color hiFill,
 					Color hiLine)
@@ -1968,6 +1968,8 @@ namespace LizardKing
 					(dark & m) != 0 ? fadedPen : livePen;
 				Func<uint, Pen> thin = m =>
 					(dark & m) != 0 ? fadedThin : liveThin;
+				Func<uint, Pen> dash = m =>
+					(dark & m) != 0 ? fadedDash : liveDash;
 				using (var p = Body())
 					g.DrawPath(body, p);
 				for (int s = -1; s <= 1; s += 2) {
@@ -2081,14 +2083,14 @@ namespace LizardKing
 							g.FillPath(hiB, r);
 						g.DrawPath(click ? hiPen : pen(pm), r);
 					}
-					if (layer == 1) {
+					if (panel == 1) {
 						for (int k = 1; k < 3; k++) {
 							float o = -156 + k * 104;
 							g.DrawLine(thin(pm), o, -156, o, 156);
 							g.DrawLine(thin(pm), -156, o, 156, o);
 						}
 					}
-					if (layer == 0)
+					if (panel == 0)
 						MouseSurface(g, i == 1, inp, ink, hidden, hiLine,
 							     padFont);
 					if (touch) {
@@ -2097,7 +2099,7 @@ namespace LizardKing
 						// in the keyboard the thumb picks the key; as
 						// the mouse it only drives the surface, a
 						// faint ring
-						if (layer == 1) {
+						if (panel == 1) {
 							g.FillEllipse(hiB, px - 24, py - 24, 48, 48);
 							g.DrawEllipse(hiPen, px - 24, py - 24, 48, 48);
 						} else {
@@ -2118,10 +2120,7 @@ namespace LizardKing
 					if (on)
 						g.FillEllipse(hiB, bb.P.X - 60, bb.P.Y - 60, 120,
 							      120);
-					g.DrawEllipse(on ? hiPen : (dark & bb.M) != 0 ?
-								 fadedDash :
-								 liveDash,
-						      bb.P.X - 60,
+					g.DrawEllipse(on ? hiPen : dash(bb.M), bb.P.X - 60,
 						      bb.P.Y - 60, 120, 120);
 				}
 			}
@@ -2238,25 +2237,14 @@ namespace LizardKing
 			switch (id) {
 			case "lt": return i.Has(Btn.LT) || i.LT > 2;
 			case "rt": return i.Has(Btn.RT) || i.RT > 2;
-			case "lb": return i.Has(Btn.LB);
-			case "rb": return i.Has(Btn.RB);
-			case "dpad": return i.Has(Btn.Dpad);
 			case "ls":
 				return i.Has(Btn.L3) || Math.Abs(i.LX) > 2 ||
 				       Math.Abs(i.LY) > 2;
 			case "rs":
 				return i.Has(Btn.R3) || Math.Abs(i.RX) > 2 ||
 				       Math.Abs(i.RY) > 2;
-			case "l4": return i.Has(Btn.L4);
-			case "l5": return i.Has(Btn.L5);
-			case "r4": return i.Has(Btn.R4);
-			case "r5": return i.Has(Btn.R5);
-			case "back": return i.Has(Btn.Select);
-			case "start": return i.Has(Btn.Start);
-			case "xbox": return i.Has(Btn.Steam);
-			case "qam": return i.Has(Btn.Qam);
 			}
-			return false;
+			return i.Has(Mask(id));
 		}
 
 		// the buttons a label names
@@ -2274,6 +2262,7 @@ namespace LizardKing
 			case "l5": return Btn.L5;
 			case "r4": return Btn.R4;
 			case "r5": return Btn.R5;
+			// the face labels light one by one (Diamond)
 			case "face": return Btn.A | Btn.B | Btn.X | Btn.Y;
 			case "back": return Btn.Select;
 			case "start": return Btn.Start;
@@ -2355,9 +2344,9 @@ namespace LizardKing
 		// a layer change (lit there) changed
 		public void OnInput(InputState inp)
 		{
+			bool mouseHeld = inp.Own2 != input.Own2;
 			for (int i = 0; i < 2; i++)
-				if (InUse(i) || inp.Own(i) != input.Own(i) ||
-				    inp.Own2 != input.Own2)
+				if (InUse(i) || mouseHeld || inp.Own(i) != input.Own(i))
 					Redraw(Panel(i));
 			input = inp;
 		}
@@ -2379,12 +2368,13 @@ namespace LizardKing
 		}
 
 		// One pad is the mouse, which splits the controls between the
-		// panels: the pads, face buttons and QAM do what the controller
+		// panels: the pads, the gyro's stick touch, face buttons and QAM do
+		// what the controller
 		// panel says, the back, shoulder and trigger keys what the
 		// keyboard panel says, and the rest nothing, dark in both.
 		const uint MouseControls = Btn.LPadT | Btn.RPadT | Btn.LPadC |
-					   Btn.RPadC | Btn.A | Btn.B | Btn.X |
-					   Btn.Y | Btn.Qam;
+					   Btn.RPadC | Btn.RStickT | Btn.A |
+					   Btn.B | Btn.X | Btn.Y | Btn.Qam;
 		const uint KeyControls = Btn.L4 | Btn.L5 | Btn.R4 | Btn.R5 |
 					 Btn.LB | Btn.RB | Btn.LT | Btn.RT;
 
@@ -2533,7 +2523,8 @@ namespace LizardKing
 		// What a panel shows. Buttons light in the panel where the layer
 		// that owns them says what they do, so one held across a layer
 		// change stays lit where it acts. Only a panel in use follows
-		// thumbs and sticks, and none of its dark controls. Triggers: the
+		// thumbs and sticks, and none of its dark controls unless held from
+		// before. Triggers: the
 		// pull in the controller panel, and in the keyboard panel the
 		// Space / Backspace key, on or off at the firmware's thresholds.
 		InputState PanelInput(int panel, bool on)
@@ -2545,7 +2536,7 @@ namespace LizardKing
 			uint own = input.Own(panel) |
 				   input.Own2 & (panel == 0 ? MouseControls :
 							      KeyControls);
-			inp.Buttons = (own | (on ? input.Buttons & live : 0)) & ~dark;
+			inp.Buttons = own | (on ? input.Buttons & live & ~dark : 0);
 			if ((dark & Btn.L3) != 0)
 				inp.LX = inp.LY = 0;
 			if ((dark & Btn.R3) != 0)
@@ -2561,12 +2552,12 @@ namespace LizardKing
 			return inp;
 		}
 
-		void PaintController(Graphics g, int layer, string name)
+		void PaintController(Graphics g, int panel, string name)
 		{
-			var q = Panel(layer);
-			bool on = InUse(layer);
-			double k = Level(layer);
-			uint dark = Dark(layer);
+			var q = Panel(panel);
+			bool on = InUse(panel);
+			double k = Level(panel);
+			uint dark = Dark(panel);
 			Color faded = Theme.Mix(Theme.Panel, Theme.Ink, Dim);
 			PaintFrame(g, q, k, name);
 			// faded panels mix their ink toward the panel colour
@@ -2577,7 +2568,7 @@ namespace LizardKing
 						 Math.Max(k, 0.8));
 			Color hiLine = Theme.Mix(Theme.Panel, Theme.Flash, Math.Max(k, 0.7));
 
-			RectangleF area = ArtArea(layer);
+			RectangleF area = ArtArea(panel);
 			var w = ControllerArt.World;
 			float s = Math.Min(area.Width / w.Width, area.Height / w.Height);
 			var st = g.Save();
@@ -2586,17 +2577,17 @@ namespace LizardKing
 					     area.Y + (area.Height - w.Height * s) / 2);
 			g.ScaleTransform(s, s);
 			g.TranslateTransform(-w.X, -w.Y);
-			var inp = PanelInput(layer, on);
-			ControllerArt.Draw(g, layer, ink, hidden, dark, faded, label, inp,
+			var inp = PanelInput(panel, on);
+			ControllerArt.Draw(g, panel, ink, hidden, dark, faded, label, inp,
 					   hiFill, hiLine);
-			PaintLabels(g, layer, ink, faded, dark, lead, hiLine, inp);
+			PaintLabels(g, panel, ink, faded, dark, lead, hiLine, inp);
 			g.Restore(st);
 		}
 
-		void PaintLabels(Graphics g, int layer, Color ink, Color faded,
+		void PaintLabels(Graphics g, int panel, Color ink, Color faded,
 				 uint dark, Color lead, Color hi, InputState inp)
 		{
-			var text = Labels.Text[layer];
+			var text = Labels.Text[panel];
 			using (var live = new SolidBrush(ink))
 			using (var off = new SolidBrush(faded))
 			using (var lit = new SolidBrush(hi))

@@ -172,8 +172,8 @@ the volume keys along the bottom row:
    Mute  Vol−  Vol+    End   ▼  PgDn
 ```
 
-The d-pad stays the gamepad's outside the keyboard, so these keys live
-here rather than on it.
+The d-pad is the gamepad's, and nothing in the mouse layer, so these keys
+live here rather than on it.
 
 **The keys that aren't F-keys or typing: other thumb in its bottom outer
 corner** (left thumb SW for the right pad, right thumb SE for the left

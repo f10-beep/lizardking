@@ -136,8 +136,8 @@ is a hands-off moment anyway: you stop to read.
 - A switch confirms on the pads: two bumps for on, one for off. Moving the
   key map bumps once. A chord that needs the Guide,
   pressed without it, bumps once and does nothing.
-- The back buttons are plain buttons: no gestures, no delay. In the
-  keyboard layer all four together send Ctrl + Shift + Alt + Win, which
+- The back buttons are plain buttons: no gestures, no delay. As keys,
+  all four together send Ctrl + Shift + Alt + Win, which
   Windows reads as the Office key.
 
 ## Layers
@@ -286,7 +286,7 @@ are held with the left hand while a thumb drives the cursor.
   in its bottom outer corner, and the bottom and outer sides are free.
 - Key clicks pulse for twice as long as mouse clicks (3,000 / 1,400 µs);
   0x81 has no gain setting.
-- Index fingers (keyboard layer): RT = Space, LT = Backspace
+- Index fingers (mouse and keyboard layers): RT = Space, LT = Backspace
   (a light pull: on at 24/255, off at 12, with a click pulse on that side),
   RB = Delete, LB = Tab. Back buttons stay Shift / Ctrl / Alt / Win.
 
@@ -314,7 +314,8 @@ switches, both on the Guide button:
   key map under it. Each panel draws the controller with every button
   labelled for that layer; the layer the thumbs select is outlined and the
   other fades. The mouse layer outlines both and splits them: the pads,
-  face buttons and QAM light in the gamepad panel, the back buttons,
+  the right stick's touch (the gyro), face buttons and QAM light in the
+  gamepad panel, the back buttons,
   bumpers and triggers in the keyboard panel, and the rest of each panel,
   the key map included, stays dark, as those do nothing there. An outlined
   panel responds live: pressed buttons fill and

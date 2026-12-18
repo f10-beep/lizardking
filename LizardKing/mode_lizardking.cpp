@@ -133,8 +133,7 @@ static int LK_TRIG_OFF = 12;
 // a bond silent this long has dropped; matches the Xbox mode's window
 #define LK_CONN_MS 1200u
 
-// the numbers are the layer the Guide is told (KS) and the order of its own
-// fields (KB)
+// the layer numbers the Guide sees: KS's layer and KB's ownN fields
 enum { LY_CTRL, LY_KBD, LY_MOUSE, LY_N };
 
 // Physical buttons that carry a meaning. Touch bits (pads, sticks, grips)
@@ -430,6 +429,16 @@ struct LkKey {
 #define ON_CTRL (1u << LY_CTRL)
 #define ON_MOUSE (1u << LY_MOUSE)
 #define ON_KBD (1u << LY_KBD)
+
+// the held buttons that belong to any of these layers (ON_* bits)
+static uint32_t ownedIn(uint8_t layers)
+{
+	uint32_t own = 0;
+	for (int l = 0; l < LY_N; l++)
+		if (layers & (1u << l))
+			own |= s_own[l];
+	return own;
+}
 static const LkKey BUTTON_KEYS[] = {
 	// back buttons: modifiers, from one thumb on a pad (Ctrl-click,
 	// Shift-drag). Shift over Ctrl on the left as on a keyboard; Alt
@@ -1155,7 +1164,7 @@ static void streamState(const uint8_t zone[2])
 {
 	// the Shift held, whether or not it reaches the host (the Guide holds
 	// the host's input while it's up, and its key map still shifts)
-	bool shift = (s_own[LY_MOUSE] | s_own[LY_KBD]) & TB_L4;
+	bool shift = ownedIn(ON_MOUSE | ON_KBD) & TB_L4;
 	// a bit per pad holding Sleep or Power, for the key map's fill
 	uint8_t hold = 0;
 	for (int i = 0; i < 2; i++)
@@ -1299,11 +1308,7 @@ static void keyboardStep()
 {
 	uint8_t mod = 0, keys[6] = {}, nk = 0;
 	for (const auto &k : BUTTON_KEYS) {
-		uint32_t own = 0;
-		for (int l = 0; l < LY_N; l++)
-			if (k.layers & (1u << l))
-				own |= s_own[l];
-		if (!(own & k.tb))
+		if (!(ownedIn(k.layers) & k.tb))
 			continue;
 		mod |= k.mod;
 		if (k.key && nk < 6)
@@ -1440,16 +1445,18 @@ static void travelStep(int dx, int dy, int wheel)
 static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 {
 	bool rTouch = in.buttons & TB_RPADT, lTouch = in.buttons & TB_LPADT;
-	bool mouse = touchLayer != LY_KBD && s_layer != LY_KBD;
-	bool stick = in.buttons & TB_RSTICKT, aiming = mouse && stick;
-	bool drag = mouse && dragging();
+	// the pointer moves outside the keyboard: by the pads in the mouse
+	// layer, by the gyro in the controller layer too
+	bool pointing = touchLayer != LY_KBD && s_layer != LY_KBD;
+	bool stick = in.buttons & TB_RSTICKT, aiming = pointing && stick;
+	bool drag = pointing && dragging();
 	float rx = (float)s_pad[PAD_R].dx / LK_PX_DIV;
 	float ry = (float)-s_pad[PAD_R].dy / LK_PX_DIV;
 	float lx = (float)s_pad[PAD_L].dx / LK_PX_DIV;
 	float ly = (float)-s_pad[PAD_L].dy / LK_PX_DIV;
 	float gx, gy, fx, fy, lfx, lfy;
 	gyroStep(in, aiming, &gx, &gy);
-	driveStep(s_pointer, LK_POINTER, mouse && (rTouch || stick), rTouch,
+	driveStep(s_pointer, LK_POINTER, pointing && (rTouch || stick), rTouch,
 		  rx + gx, ry + gy, &fx, &fy);
 	driveStep(s_drag, LK_POINTER, drag && lTouch, lTouch, lx, ly, &lfx,
 		  &lfy);
@@ -1467,12 +1474,12 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 	s_carryX += fx + lfx;
 	s_carryY += fy + lfy;
 	int dx = wholeSteps(s_carryX, 1), dy = wholeSteps(s_carryY, 1);
-	int wheel = wheelStep(mouse && !drag, lTouch, now);
+	int wheel = wheelStep(pointing && !drag, lTouch, now);
 	meterStep(PAD_L, s_wheel);
 	travelStep(dx, dy, wheel);
 
 	uint8_t mbtn = 0;
-	uint32_t own = s_own[LY_CTRL] | s_own[LY_MOUSE];
+	uint32_t own = ownedIn(ON_CTRL | ON_MOUSE);
 	if (own & TB_RPADC)
 		mbtn |= MOUSE_BUTTON_LEFT;
 	if (own & TB_LPADC)
