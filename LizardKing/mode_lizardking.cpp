@@ -51,11 +51,8 @@ static float LK_PAD_FINE = 0.25f;
 // moves the output less, down to nothing. What it leaves out joins the gap to
 // 1:1, and it pays out less of the gap too: a thumb usually lands moving, and
 // starts fine, so a gap is waiting when the click comes (see motionStep). At
-// PRESS_RATE, in counts per second, the motion counts half; PRESS_SHARP is
-// how suddenly it falls off around there, so the pressure's own noise barely
-// counts.
+// PRESS_RATE, in counts per second, the motion counts half.
 static float LK_PRESS_RATE = 15000;
-static float LK_PRESS_SHARP = 2;
 
 // A lifted thumb leaves the output its velocity, averaged over about
 // COAST_AVG_S, since the last positions before a lift are the thumb's least
@@ -762,10 +759,12 @@ static void motionStep(Motion &m, float dx, float dy, float hold, float *fx,
 }
 
 // The share of the thumb's motion that counts while its pressure changes at
-// `rate`, in counts per second either way
+// `rate`, in counts per second either way. Squared, so that the pressure's own
+// noise barely counts.
 static float pressHold(float rate)
 {
-	return 1 / (1 + powf(rate / LK_PRESS_RATE, LK_PRESS_SHARP));
+	float r = rate / LK_PRESS_RATE;
+	return 1 / (1 + r * r);
 }
 
 // moves a velocity toward (dx, dy) over the given number of reports
@@ -1922,13 +1921,13 @@ static const struct {
 	TUNE_I(LK_ZONE_HYST),	    TUNE_I(LK_BUMP_DB),
 	TUNE_I(LK_BUMP_DUR),	    TUNE_I(LK_TRIG_ON),
 	TUNE_I(LK_TRIG_OFF),	    TUNE_F(LK_PAD_STRAIGHT),
-	TUNE_F(LK_PAD_FINE),	    TUNE_F(LK_PRESS_RATE),
-	TUNE_F(LK_PRESS_SHARP),	    TUNE_F(LK_POINTER.force),
+	TUNE_F(LK_PAD_FINE),	    TUNE_F(LK_POINTER.force),
 	TUNE_F(LK_POINTER.floaty),  TUNE_F(LK_WHEEL.force),
 	TUNE_F(LK_WHEEL.floaty),    TUNE_F(LK_COAST_AVG_S),
 	TUNE_F(LK_TICK_PX),	    TUNE_F(LK_GYRO_SENS),
 	TUNE_I(LK_GYRO_REST_RANGE), TUNE_F(LK_SCROLL_PX),
 	TUNE_I(LK_KEY_TICK_DB),	    TUNE_I(LK_KEY_TICK_DUR),
+	TUNE_F(LK_PRESS_RATE),
 };
 
 static bool devOverrides()
