@@ -368,16 +368,16 @@ static bool bondAlive(int slot, unsigned long now)
 	       g_connReplyMs[slot] && now - g_connReplyMs[slot] <= LK_CONN_MS;
 }
 
-// The right pad's click held as the left button: a drag
+// A pad's click held as a mouse button: a drag, left or middle
 static bool dragging()
 {
-	return s_own[LY_MOUSE] & TB_RPADC;
+	return s_own[LY_MOUSE] & LK_PADCLICK;
 }
 
 // No pad = controller; one pad = mouse, the pads moving it and every button
 // the desktop's, keys or nothing; both pads = keyboard. A drag keeps the
-// mouse, so the left thumb can land and carry it on: the right thumb can't
-// lift mid-click to reach further.
+// mouse, so the other thumb can land and carry it on: the clicking thumb
+// can't lift mid-click to reach further.
 static uint8_t layerFromTouch(uint32_t b)
 {
 	bool l = b & TB_LPADT, r = b & TB_RPADT;
