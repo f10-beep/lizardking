@@ -37,21 +37,20 @@ static int LK_KEY_CLICK_ON = 2400;
 static int LK_KEY_CLICK_OFF = 1700;
 
 // pad counts per cursor pixel: a swipe across the pad is 630 counts, as with
-// Steam Input's desktop default
+// Steam Input's desktop default (measured with tools/mousecount; the
+// controller's own mouse, with Steam closed, gives 510)
 static int LK_PX_DIV = 104;
 
-// Both pads' output (see motionStep) is 1:1 while the input moves straight and
-// PAD_FINE of that while it gets nowhere, judged over a window of travel:
-// PAD_STRAIGHT, a share of the pad's width. It has to be well under half the
-// pad, the length of an ordinary swipe, or a swipe never gets to 1:1.
+// Both pads' output is 1:1 while the input moves straight and PAD_FINE of that
+// while it gets nowhere, judged over a window of travel: PAD_STRAIGHT, a share
+// of the pad's width (see motionStep). The window has to be well under half
+// the pad, the length of an ordinary swipe, or a swipe never gets to 1:1; 1/16
+// to 1/4 felt alike.
 static float LK_PAD_STRAIGHT = 0.125f;
 static float LK_PAD_FINE = 0.25f;
-// A thumb rolls as it presses into a click and as it eases off one, and the
-// roll is not aim: while the pad's pressure changes fast the thumb's motion
-// moves the output less, down to nothing. What it leaves out joins the gap to
-// 1:1, and it pays out less of the gap too: a thumb usually lands moving, and
-// starts fine, so a gap is waiting when the click comes (see motionStep). At
-// PRESS_RATE, in counts per second, the motion counts half.
+
+// how fast the pad's pressure changes, in counts per second either way, when
+// the thumb's motion counts half (see pressHold)
 static float LK_PRESS_RATE = 15000;
 
 // A lifted thumb leaves the output its velocity, averaged over about
@@ -719,13 +718,20 @@ static float motionGain(const Motion &m)
 }
 
 // Output movement for the input's, (dx, dy): the thumb's or the gyro's for the
-// pointer, the thumb's round the pad for the wheel. `hold` scales the output
-// and the gap's pay-out (see pressHold).
+// pointer, the thumb's round the pad for the wheel. `hold` scales it all (see
+// pressHold).
 // Straightness is how far the input got over the last window of travel,
 // against the window. Straight motion is 1:1 and closes the gap; motion that
-// gets nowhere is fine motion and leaves the gap alone. Everything goes by
-// distance, not time, so the output never moves by itself. A touch starts with
-// the window all at one point, so it starts fine.
+// gets nowhere is fine motion and leaves the gap alone. Correcting an aim is
+// turning back, so precision arrives by itself, at any thumb speed, and jitter
+// is steadied the same way. Everything goes by distance, not time, so the
+// output never moves by itself. A touch starts with no gap and the window all
+// at one point, so it starts fine.
+// What did not work: precision by thumb speed (without a gap circles drifted,
+// and with one a slow return ran out of pad and the pay-out dragged the cursor
+// sideways); a fixed map with a slow center and fast edges (off-center moves
+// bend); moving the output to the thumb's averaged position (it carries on
+// forward for a moment after the thumb reverses).
 static void motionStep(Motion &m, float dx, float dy, float hold, float *fx,
 		       float *fy)
 {
@@ -751,6 +757,8 @@ static void motionStep(Motion &m, float dx, float dy, float hold, float *fx,
 	float w = fminf((nx * nx + ny * ny) / (window * window), 1.0f);
 	m.straight = w;
 	float k = motionGain(m) * hold;
+	// a thumb usually lands moving, and starts fine, so a gap is waiting when
+	// a click comes: paying it out then moves the cursor as far as the roll
 	float close = (1 - expf(-w * d / window)) * hold;
 	*fx = dx * k + m.gapX * close;
 	*fy = dy * k + m.gapY * close;
@@ -759,8 +767,15 @@ static void motionStep(Motion &m, float dx, float dy, float hold, float *fx,
 }
 
 // The share of the thumb's motion that counts while its pressure changes at
-// `rate`, in counts per second either way. Squared, so that the pressure's own
-// noise barely counts.
+// `rate`, in counts per second either way. A thumb rolls as it presses into a
+// click and as it eases off one, and the roll is not aim; what it leaves out
+// joins the gap to 1:1. Squared, so that the pressure's own noise barely
+// counts. A drag at a steady pressure moves normally, and light swipes, which
+// read no pressure, are untouched.
+// What did not work, going by the pressure's level instead: slowing the output
+// crept while clicks were held, a dead zone sized by pressure paid out stored
+// travel as it shrank so the cursor moved by itself, and damping the velocity
+// by pressure killed swipe momentum.
 static float pressHold(float rate)
 {
 	float r = rate / LK_PRESS_RATE;
