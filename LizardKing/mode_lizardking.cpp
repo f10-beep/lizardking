@@ -123,11 +123,12 @@ static int LK_ZONE_HYST = 1300;
 // a bump on every zone change: what a sliding thumb counts
 static int LK_BUMP_DB = -12;
 static int LK_BUMP_DUR = 20;
-// A back button pressed before both thumbs land is a gamepad button, not its
-// modifier (Ctrl a moment early is Y), and both click alike: a tick on that
-// side's pad says the press went out as the modifier. DUR 0 turns it off.
-static int LK_MOD_TICK_DB = -12;
-static int LK_MOD_TICK_DUR = 20;
+// A back or shoulder button pressed before both thumbs land is a gamepad
+// button, not its key (Ctrl a moment early is Y), and both click alike: a tick
+// on that side's pad says the press went out as the key. The triggers need
+// none, their key has its own click. DUR 0 turns it off.
+static int LK_KEY_TICK_DB = -12;
+static int LK_KEY_TICK_DUR = 20;
 // triggers act as keys in the keyboard layer at a light pull (0..255)
 static int LK_TRIG_ON = 24;
 static int LK_TRIG_OFF = 12;
@@ -1120,21 +1121,20 @@ static void triggerPulses(uint32_t raw)
 	}
 }
 
-static void modifierTicks()
+static void keyTicks()
 {
+	const uint32_t left = TB_L4 | TB_L5 | TB_LB;
+	const uint32_t right = TB_R4 | TB_R5 | TB_RB;
 	static uint32_t was;
-	uint32_t on = 0;
-	for (const auto &k : BUTTON_KEYS)
-		if (k.mod && (s_own[k.layer] & k.tb))
-			on |= k.tb;
+	uint32_t on = s_own[LY_KBD] & (left | right);
 	uint32_t pressed = on & ~was;
 	was = on;
-	if (!pressed || LK_MOD_TICK_DUR <= 0 || muted())
+	if (!pressed || LK_KEY_TICK_DUR <= 0 || muted())
 		return;
-	if (pressed & (TB_L4 | TB_L5))
-		hapticTone(TONE_SIDE[PAD_L], LK_MOD_TICK_DB, LK_MOD_TICK_DUR);
-	if (pressed & (TB_R4 | TB_R5))
-		hapticTone(TONE_SIDE[PAD_R], LK_MOD_TICK_DB, LK_MOD_TICK_DUR);
+	if (pressed & left)
+		hapticTone(TONE_SIDE[PAD_L], LK_KEY_TICK_DB, LK_KEY_TICK_DUR);
+	if (pressed & right)
+		hapticTone(TONE_SIDE[PAD_R], LK_KEY_TICK_DB, LK_KEY_TICK_DUR);
 }
 
 // A bump on each zone change in the keyboard layer, felt where the zone
@@ -1642,7 +1642,7 @@ static void lkProcess(const PuckInput &in)
 	padClicks(raw, zone);
 	holdGuard(raw, zone);
 	triggerPulses(raw);
-	modifierTicks();
+	keyTicks();
 	zoneHaptics(zone, wasOn);
 	streamState(zone);
 	keyboardStep();
@@ -1855,7 +1855,7 @@ static const struct {
 	TUNE_F(LK_WHEEL.floaty),    TUNE_F(LK_COAST_AVG_S),
 	TUNE_F(LK_TICK_PX),	    TUNE_F(LK_GYRO_SENS),
 	TUNE_I(LK_GYRO_REST_RANGE), TUNE_F(LK_SCROLL_PX),
-	TUNE_I(LK_MOD_TICK_DB),	    TUNE_I(LK_MOD_TICK_DUR),
+	TUNE_I(LK_KEY_TICK_DB),	    TUNE_I(LK_KEY_TICK_DUR),
 };
 
 static bool devOverrides()
