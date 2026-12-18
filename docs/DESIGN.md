@@ -394,7 +394,7 @@ How it works:
   on a Guide on/off press; `KT connected battery charge signal keymap low dev
   serial` about
   once a second and at once when a switch changes; `KB
-  buttons lt rt lx ly rx ry lpx lpy rpx rpy own0 own1 mx my mw fr fl own2`
+  buttons lt rt lx ly rx ry lpx lpy rpx rpy own0 own1 own2 mx my mw fr fl`
   for the live drawing (buttons in hex, triggers 0..31, sticks and pads
   -32..32, the held buttons each layer owns in hex (0 controller, 1
   keyboard, 2 mouse, the numbers `KS` uses), the mouse output's travel

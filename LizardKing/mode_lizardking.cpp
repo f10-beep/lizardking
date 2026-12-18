@@ -1203,7 +1203,7 @@ static void streamState(const uint8_t zone[2])
 }
 
 // Live input for the Guide's controller drawing: "KB buttons lt rt lx ly rx
-// ry lpx lpy rpx rpy own0 own1 mx my mw fr fl own2" (buttons in hex as the Guide
+// ry lpx lpy rpx rpy own0 own1 own2 mx my mw fr fl" (buttons in hex as the Guide
 // sees them, with derived pad clicks and trigger bits; triggers 0..31; sticks
 // and pad positions -32..32, pads 0 when untouched; ownN in hex, the held
 // buttons that belong to layer N, so a button held across a layer change
@@ -1252,12 +1252,12 @@ static void streamInput(const PuckInput &in, uint32_t b, uint32_t now)
 	memcpy(last, cur, sizeof cur);
 	memcpy(lastOwn, own, sizeof own);
 	Serial.printf(
-		"KB %lx %d %d %d %d %d %d %d %d %d %d %lx %lx %d %d %d %d %d %lx\n",
+		"KB %lx %d %d %d %d %d %d %d %d %d %d %lx %lx %lx %d %d %d %d %d\n",
 		(unsigned long)b, cur[0], cur[1], cur[2], cur[3], cur[4],
 		cur[5], cur[6], cur[7], cur[8], cur[9],
 		(unsigned long)own[LY_CTRL], (unsigned long)own[LY_KBD],
-		cur[10], cur[11], cur[12], cur[13], cur[14],
-		(unsigned long)own[LY_MOUSE]);
+		(unsigned long)own[LY_MOUSE], cur[10], cur[11], cur[12],
+		cur[13], cur[14]);
 }
 
 void lkDumpKeymap()

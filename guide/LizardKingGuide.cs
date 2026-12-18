@@ -831,7 +831,7 @@ namespace LizardKing
 						       f.Length >= 5 && f[4] != "0");
 				st.Hold = f.Length == 6 ? int.Parse(f[5]) : 0;
 				Hand(null, st);
-			} else if (f[0] == "KB" && f.Length >= 14) {
+			} else if (f[0] == "KB" && f.Length >= 15) {
 				var inp = new InputState();
 				inp.Buttons = Convert.ToUInt32(f[1], 16);
 				inp.LT = int.Parse(f[2]);
@@ -846,17 +846,16 @@ namespace LizardKing
 				inp.RPY = int.Parse(f[11]);
 				inp.Own0 = Convert.ToUInt32(f[12], 16);
 				inp.Own1 = Convert.ToUInt32(f[13], 16);
+				inp.Own2 = Convert.ToUInt32(f[14], 16);
 				// a firmware of another build may send other mouse
 				// fields: the buttons and sticks still light
-				if (f.Length >= 19) {
-					inp.MX = int.Parse(f[14]);
-					inp.MY = int.Parse(f[15]);
-					inp.MW = int.Parse(f[16]);
-					inp.StraightR = int.Parse(f[17]);
-					inp.StraightL = int.Parse(f[18]);
+				if (f.Length == 20) {
+					inp.MX = int.Parse(f[15]);
+					inp.MY = int.Parse(f[16]);
+					inp.MW = int.Parse(f[17]);
+					inp.StraightR = int.Parse(f[18]);
+					inp.StraightL = int.Parse(f[19]);
 				}
-				if (f.Length >= 20)
-					inp.Own2 = Convert.ToUInt32(f[19], 16);
 				Hand(inp, null);
 			} else if (f[0] == "KT" && f.Length == 9) {
 				var st = new CtlStatus();
