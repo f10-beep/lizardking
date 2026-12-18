@@ -519,17 +519,20 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
   and as it eases off one, and enough roll turns a click into a drag, even
   at full precision. So while the pad's pressure changes fast, either way,
   the thumb's motion counts for less, down to nothing, and what it leaves out
-  joins the gap. A drag at a steady pressure moves normally, and light
-  swipes, which read no pressure, are untouched.
+  joins the gap. The gap's pay-out is held back the same way: a thumb usually
+  lands moving, and starts fine, so a gap is waiting when the click comes,
+  and paying it out moved the cursor as far as the roll did. A drag at a
+  steady pressure moves normally, and light swipes, which read no pressure,
+  are untouched.
 - **The math,** per movement d of the thumb or the gyro, in counts,
   with X an eighth of the pad's width (79 counts):
   - straightness: s = (how far the input got over its last X of travel ÷ X)²,
     from 0 to 1. Squared because jitter never quite averages to 0. The path
     starts each touch as a single point;
-  - pressing: h = 1 / (1 + (r / 20,000)²), with r how fast the pad's
+  - pressing: h = 1 / (1 + (r / 10,000)²), with r how fast the pad's
     pressure changes, in counts a second, either way;
-  - the cursor moves by d·(¼ + ¾s)·h, plus a share 1 − e^(−s·|d|/X) of the
-    gap;
+  - the cursor moves by d·(¼ + ¾s)·h, plus a share (1 − e^(−s·|d|/X))·h of
+    the gap;
   - the gap grows by d less what the cursor moved.
 
   Everything goes by distance, not time, so the cursor never moves by itself.

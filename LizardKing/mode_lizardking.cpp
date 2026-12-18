@@ -47,12 +47,14 @@ static int LK_PX_DIV = 104;
 static float LK_PAD_STRAIGHT = 0.125f;
 static float LK_PAD_FINE = 0.25f;
 // A thumb rolls as it presses into a click and as it eases off one, and the
-// roll is not aim: the thumb's motion counts for less while the pad's pressure
-// changes fast, down to nothing, and what it leaves out joins the gap to 1:1
-// (see motionStep). At PRESS_RATE, in counts per second, it counts half;
-// PRESS_SHARP is how suddenly it falls off around there, so the pressure's
-// own noise barely counts.
-static float LK_PRESS_RATE = 20000;
+// roll is not aim: while the pad's pressure changes fast the thumb's motion
+// moves the output less, down to nothing. What it leaves out joins the gap to
+// 1:1, and it pays out less of the gap too: a thumb usually lands moving, and
+// starts fine, so a gap is waiting when the click comes (see motionStep). At
+// PRESS_RATE, in counts per second, the motion counts half; PRESS_SHARP is
+// how suddenly it falls off around there, so the pressure's own noise barely
+// counts.
+static float LK_PRESS_RATE = 10000;
 static float LK_PRESS_SHARP = 2;
 
 // A lifted thumb leaves the output its velocity, averaged over about
@@ -720,8 +722,8 @@ static float motionGain(const Motion &m)
 }
 
 // Output movement for the input's, (dx, dy): the thumb's or the gyro's for the
-// pointer, the thumb's round the pad for the wheel. `hold` scales the gain
-// (see pressHold); what it leaves out joins the gap.
+// pointer, the thumb's round the pad for the wheel. `hold` scales the output
+// and the gap's pay-out (see pressHold).
 // Straightness is how far the input got over the last window of travel,
 // against the window. Straight motion is 1:1 and closes the gap; motion that
 // gets nowhere is fine motion and leaves the gap alone. Everything goes by
@@ -752,7 +754,7 @@ static void motionStep(Motion &m, float dx, float dy, float hold, float *fx,
 	float w = fminf((nx * nx + ny * ny) / (window * window), 1.0f);
 	m.straight = w;
 	float k = motionGain(m) * hold;
-	float close = 1 - expf(-w * d / window);
+	float close = (1 - expf(-w * d / window)) * hold;
 	*fx = dx * k + m.gapX * close;
 	*fy = dy * k + m.gapY * close;
 	m.gapX += dx - *fx;
