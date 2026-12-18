@@ -515,12 +515,20 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
 - **It stays absolute.** What fine motion holds back is kept as a gap, and
   straight motion pays it out, so over a touch the cursor returns to where
   1:1 would have it. A gap left when the thumb lifts is dropped.
+- **Pressing holds the cursor.** A thumb rolls as it presses into a click
+  and as it eases off one, and enough roll turns a click into a drag, even
+  at full precision. So while the pad's pressure changes fast, either way,
+  the thumb's motion counts for less, down to nothing, and what it leaves out
+  joins the gap. A drag at a steady pressure moves normally, and light
+  swipes, which read no pressure, are untouched.
 - **The math,** per movement d of the thumb or the gyro, in counts,
   with X an eighth of the pad's width (79 counts):
   - straightness: s = (how far the input got over its last X of travel ÷ X)²,
     from 0 to 1. Squared because jitter never quite averages to 0. The path
     starts each touch as a single point;
-  - the cursor moves by d·(¼ + ¾s), plus a share 1 − e^(−s·|d|/X) of the
+  - pressing: h = 1 / (1 + (r / 20,000)²), with r how fast the pad's
+    pressure changes, in counts a second, either way;
+  - the cursor moves by d·(¼ + ¾s)·h, plus a share 1 − e^(−s·|d|/X) of the
     gap;
   - the gap grows by d less what the cursor moved.
 
