@@ -10,6 +10,11 @@ thumbs touch is the only thing that picks the layer.
 Every decision here is made for the user, never handed to them as a setting
 (see "Opinionated by design" in `AGENTS.md`).
 
+**This file is being broken up:** documentation belongs next to the code it
+describes, where it can't drift away from it. When you change something
+described here, move what the code doesn't already say into comments at that
+code, drop the rest, and leave at most a line here pointing to it.
+
 ## USB
 
 One composite device, USB ID `1209:4C5A` (allocated by pid.codes):
@@ -503,30 +508,8 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
 
 ## Cursor and scroll
 
-- **Speed:** a straight swipe across the whole pad moves the pointer about
-  630 counts, the speed of Steam Input's desktop default (measured with
-  `tools/mousecount`). The controller's own mouse, with Steam closed, is
-  slower (510).
-- **Straightness sets the precision.** While the thumb moves straight the
-  cursor is 1:1 with it; while it gets nowhere, turning back on itself, the
-  cursor moves at a quarter of that. Correcting an aim is turning back, so
-  precision arrives by itself, at any thumb speed and with nothing to learn.
-  Jitter is steadied the same way. Each touch starts fine.
-- **It stays absolute.** What fine motion holds back is kept as a gap, and
-  straight motion pays it out, so over a touch the cursor returns to where
-  1:1 would have it. A gap left when the thumb lifts is dropped.
-- **The math,** per movement d of the thumb or the gyro, in counts,
-  with X an eighth of the pad's width (79 counts):
-  - straightness: s = (how far the input got over its last X of travel ÷ X)²,
-    from 0 to 1. Squared because jitter never quite averages to 0. The path
-    starts each touch as a single point;
-  - the cursor moves by d·(¼ + ¾s), plus a share 1 − e^(−s·|d|/X) of the
-    gap;
-  - the gap grows by d less what the cursor moved.
-
-  Everything goes by distance, not time, so the cursor never moves by itself.
-  X only has to be well under half the pad, an ordinary swipe; 1/16 to 1/4
-  of the width felt alike.
+- **Speed, precision and holding still through a press:** `LK_PX_DIV`,
+  `motionStep` and `pressHold` in `LizardKing/mode_lizardking.cpp`.
 - **Coasting.** A lifted thumb leaves the output its velocity, and a brake
   stops it. Both pads have the same brake, each with its own two numbers. At
   a speed of v thousand counts a second it takes off F / (1 + f·v) counts a
@@ -593,21 +576,11 @@ The letter layout proposal is in `docs/KEYBOARD_LAYOUT.md`.
 
 What did not work, so it isn't tried again:
 
-- Velocity damping by pressure: it killed swipe momentum.
-- Slowing the cursor by pressure: it crept while clicks were held, and
-  precision did not improve.
-- A dead zone sized by pressure: it paid out stored travel as it shrank, so
-  the cursor moved by itself and looked glitchy.
 - Pressure-based grip on a gliding cursor: about 1 in 6 light swipes read
   zero pressure.
 - Lift-off freezes, touch-down settling, rewinding the last reports, and
   rules for carrying momentum over: each misread intent or fought the
   others.
-- Precision by thumb speed: without a gap circles drifted, and with one a
-  slow return ran out of pad and the pay-out dragged the cursor sideways.
-- A direction average that fades with distance instead of the path's last X:
-  shorter, but each stroke of a jitter counts as straight, so the cursor
-  drifts as the gap is paid out.
 - A coast launched without the gyro's motion: the cursor turned sharply at
   the lift. Fading the gyro out with the brake instead made it curve, which
   looked just as uncommanded.
@@ -621,9 +594,6 @@ What did not work, so it isn't tried again:
   while hard ones fell short, most of all on the wheel.
 - A brake that eases in a straight line down to nothing at some speed (worked
   out, never built): a flick faster than that would not stop.
-- A fixed map with a slow center and fast edges: off-center moves bend.
-- Moving the cursor to the thumb's averaged position: it carries on forward
-  for a moment after the thumb reverses.
 
 ## Clicks
 

@@ -37,15 +37,21 @@ static int LK_KEY_CLICK_ON = 2400;
 static int LK_KEY_CLICK_OFF = 1700;
 
 // pad counts per cursor pixel: a swipe across the pad is 630 counts, as with
-// Steam Input's desktop default
+// Steam Input's desktop default (measured with tools/mousecount; the
+// controller's own mouse, with Steam closed, gives 510)
 static int LK_PX_DIV = 104;
 
-// Both pads' output (see motionStep) is 1:1 while the input moves straight and
-// PAD_FINE of that while it gets nowhere, judged over a window of travel:
-// PAD_STRAIGHT, a share of the pad's width. It has to be well under half the
-// pad, the length of an ordinary swipe, or a swipe never gets to 1:1.
+// Both pads' output is 1:1 while the input moves straight and PAD_FINE of that
+// while it gets nowhere, judged over a window of travel: PAD_STRAIGHT, a share
+// of the pad's width (see motionStep). The window has to be well under half
+// the pad, the length of an ordinary swipe, or a swipe never gets to 1:1; 1/16
+// to 1/4 felt alike.
 static float LK_PAD_STRAIGHT = 0.125f;
 static float LK_PAD_FINE = 0.25f;
+
+// how fast the pad's pressure changes, in counts per second either way, when
+// the thumb's motion counts half (see pressHold)
+static float LK_PRESS_RATE = 15000;
 
 // A lifted thumb leaves the output its velocity, averaged over about
 // COAST_AVG_S, since the last positions before a lift are the thumb's least
@@ -682,6 +688,7 @@ struct Motion {
 	int at;
 	float since; // travel since the newest point
 	float px, py;
+	float pz; // the pad's pressure at the newest position
 	float gapX, gapY; // from the output to where 1:1 would have it
 	// 0 getting nowhere .. 1 straight; after the lift the brake's grip, from
 	// 0 a dead stop to 1 the lightest
@@ -711,13 +718,22 @@ static float motionGain(const Motion &m)
 }
 
 // Output movement for the input's, (dx, dy): the thumb's or the gyro's for the
-// pointer, the thumb's round the pad for the wheel.
+// pointer, the thumb's round the pad for the wheel. `hold` scales it all (see
+// pressHold).
 // Straightness is how far the input got over the last window of travel,
 // against the window. Straight motion is 1:1 and closes the gap; motion that
-// gets nowhere is fine motion and leaves the gap alone. Everything goes by
-// distance, not time, so the output never moves by itself. A touch starts with
-// the window all at one point, so it starts fine.
-static void motionStep(Motion &m, float dx, float dy, float *fx, float *fy)
+// gets nowhere is fine motion and leaves the gap alone. Correcting an aim is
+// turning back, so precision arrives by itself, at any thumb speed, and jitter
+// is steadied the same way. Everything goes by distance, not time, so the
+// output never moves by itself. A touch starts with no gap and the window all
+// at one point, so it starts fine.
+// What did not work: precision by thumb speed (without a gap circles drifted,
+// and with one a slow return ran out of pad and the pay-out dragged the cursor
+// sideways); a fixed map with a slow center and fast edges (off-center moves
+// bend); moving the output to the thumb's averaged position (it carries on
+// forward for a moment after the thumb reverses).
+static void motionStep(Motion &m, float dx, float dy, float hold, float *fx,
+		       float *fy)
 {
 	*fx = *fy = 0;
 	float d = sqrtf(dx * dx + dy * dy);
@@ -740,12 +756,30 @@ static void motionStep(Motion &m, float dx, float dy, float *fx, float *fy)
 	// squared, so that jitter, which is never quite 0, still counts as fine
 	float w = fminf((nx * nx + ny * ny) / (window * window), 1.0f);
 	m.straight = w;
-	float k = motionGain(m);
-	float close = 1 - expf(-w * d / window);
+	float k = motionGain(m) * hold;
+	// a thumb usually lands moving, and starts fine, so a gap is waiting when
+	// a click comes: paying it out then moves the cursor as far as the roll
+	float close = (1 - expf(-w * d / window)) * hold;
 	*fx = dx * k + m.gapX * close;
 	*fy = dy * k + m.gapY * close;
 	m.gapX += dx - *fx;
 	m.gapY += dy - *fy;
+}
+
+// The share of the thumb's motion that counts while its pressure changes at
+// `rate`, in counts per second either way. A thumb rolls as it presses into a
+// click and as it eases off one, and the roll is not aim; what it leaves out
+// joins the gap to 1:1. Squared, so that the pressure's own noise barely
+// counts. A drag at a steady pressure moves normally, and light swipes, which
+// read no pressure, are untouched.
+// What did not work, going by the pressure's level instead: slowing the output
+// crept while clicks were held, a dead zone sized by pressure paid out stored
+// travel as it shrank so the cursor moved by itself, and damping the velocity
+// by pressure killed swipe momentum.
+static float pressHold(float rate)
+{
+	float r = rate / LK_PRESS_RATE;
+	return 1 / (1 + r * r);
 }
 
 // moves a velocity toward (dx, dy) over the given number of reports
@@ -788,16 +822,29 @@ static float coastKeep(const Motion &m, const Brake &b)
 // and coasting after. Only a thumb on the pad launches a coast: the gyro stops
 // where the hand lets go, which is how its aim ratchets.
 static void driveStep(Motion &m, const Brake &b, bool driving, bool touch,
-		      float dx, float dy, float *fx, float *fy)
+		      int pz, float dx, float dy, float *fx, float *fy)
 {
 	if (driving) {
 		if (!m.driving) {
 			memset(&m, 0, sizeof m);
 			m.sampleUs = micros();
+			m.pz = pz;
 		}
-		if (touch)
+		float hold = 1;
+		if (touch) {
+			// the pressure comes with each new position, so its rate
+			// is taken over the time since the last one, before
+			// coastAim moves sampleUs on
+			if (dx || dy) {
+				float s = fmaxf(micros() - m.sampleUs,
+						LK_REPORT_US);
+				hold = pressHold(fabsf(pz - m.pz) /
+						 (s * 1e-6f));
+				m.pz = pz;
+			}
 			coastAim(m, dx, dy);
-		motionStep(m, dx, dy, fx, fy);
+		}
+		motionStep(m, dx, dy, hold, fx, fy);
 	} else {
 		if (m.driving) {
 			float k = motionGain(m);
@@ -1350,7 +1397,7 @@ static void keyboardStep()
 }
 
 // The wheel's report value, from the left pad
-static int wheelStep(bool mouse, bool touch, uint32_t now)
+static int wheelStep(bool mouse, bool touch, int pz, uint32_t now)
 {
 	// The part of the move that goes round the center, as a distance: an
 	// angle would make a twitch at the center a whole turn. Taken from the
@@ -1362,7 +1409,7 @@ static int wheelStep(bool mouse, bool touch, uint32_t now)
 	float r = sqrtf(x * x + y * y), edge = r / 32767;
 	float round = r > 0 ? (x * pd.dy - y * pd.dx) / r / LK_PX_DIV : 0;
 	float f, none;
-	driveStep(s_wheel, LK_WHEEL, mouse && touch, touch,
+	driveStep(s_wheel, LK_WHEEL, mouse && touch, touch, pz,
 		  round * 2 / (1 + edge * edge), 0, &f, &none);
 	moveTick(PAD_L, fabsf(f), now);
 
@@ -1479,9 +1526,9 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 	float gx, gy, fx, fy, lfx, lfy;
 	gyroStep(in, aiming, &gx, &gy);
 	driveStep(s_pointer, LK_POINTER, pointing && (rTouch || stick), rTouch,
-		  rx + gx, ry + gy, &fx, &fy);
-	driveStep(s_drag, LK_POINTER, drag && lTouch, lTouch, lx, ly, &lfx,
-		  &lfy);
+		  in.rpz, rx + gx, ry + gy, &fx, &fy);
+	driveStep(s_drag, LK_POINTER, drag && lTouch, lTouch, in.lpz, lx, ly,
+		  &lfx, &lfy);
 	meterStep(PAD_R, s_pointer);
 	if (g_lkTrace && Serial.availableForWrite() > 60)
 		Serial.printf("R %lu %d %d %d %d %.1f %.1f\n",
@@ -1496,7 +1543,7 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 	s_carryX += fx + lfx;
 	s_carryY += fy + lfy;
 	int dx = wholeSteps(s_carryX, 1), dy = wholeSteps(s_carryY, 1);
-	int wheel = wheelStep(pointing && !drag, lTouch, now);
+	int wheel = wheelStep(pointing && !drag, lTouch, in.lpz, now);
 	meterStep(PAD_L, s_wheel);
 	travelStep(dx, dy, wheel);
 
@@ -1895,6 +1942,7 @@ static const struct {
 	TUNE_F(LK_TICK_PX),	    TUNE_F(LK_GYRO_SENS),
 	TUNE_I(LK_GYRO_REST_RANGE), TUNE_F(LK_SCROLL_PX),
 	TUNE_I(LK_KEY_TICK_DB),	    TUNE_I(LK_KEY_TICK_DUR),
+	TUNE_F(LK_PRESS_RATE),
 };
 
 static bool devOverrides()
