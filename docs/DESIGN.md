@@ -142,70 +142,69 @@ is a hands-off moment anyway: you stop to read.
 
 ## Layers
 
-Two layers, and every hand position means one thing:
+Three layers, and every hand position means one thing:
 
 | Thumbs on | Means |
 |-----------|-------|
+| no pad | controller: an Xbox gamepad |
+| one pad, or both during a drag | mouse: the pads move it, the buttons are the desktop's |
 | both pads, outside a drag | keyboard |
-| anything else | controller: an Xbox gamepad whose pads are the mouse |
 
-- **The pads are always the mouse** outside the keyboard: the right pad
-  moves the pointer and its click is the left button; the left pad scrolls
-  and its click is the middle button. The gyro moves the pointer too, while
-  the thumb is on the right stick (see Gyro aiming). Right click is QAM,
-  between the pads, so the right thumb reaches both main buttons.
-- **The buttons are always the gamepad's** outside the keyboard, so a
-  button never changes meaning mid-game, except the face buttons: they sit
-  beside the pointer and are always the desktop's. X and Y are back and
-  forward (M4, M5); A and B are Enter and Esc, confirm and cancel as in
-  every gamepad menu, so a press out of habit does what it meant. The
-  gamepad's A/B/X/Y are the back buttons.
-- **Both pads: keyboard.** The back buttons become the modifiers, the
-  triggers Space and Backspace, the bumpers Tab and Delete, and the pads
-  type (see Keyboard layer).
-- **Modifiers reach the mouse by being held.** A held button keeps the
-  meaning it had when pressed until released, so Ctrl or Shift pressed with
-  both thumbs down stays held when the left thumb lifts: Ctrl-click,
-  Shift-drag. Alt-Tab works within the keyboard layer.
-- **A drag stays in the controller.** While the right pad's click holds
-  the left button, a left thumb landing doesn't open the keyboard: the left
-  pad moves the pointer along with the right, so a drag carries on past the
-  right pad's edge, where the right thumb can't lift mid-click to start
-  again. Meanwhile the left pad doesn't scroll, and its click is still the
-  middle button. Letting go of the click with both thumbs down opens the
-  keyboard, as both pads always do. A modifier for a drag is held before it
-  starts: both thumbs down, the back button pressed, the left thumb lifted.
+- **No pad: controller.** The buttons are the gamepad's, so a button
+  never changes meaning mid-game, except the face buttons: they sit beside
+  the pointer and are always the desktop's. X and Y are back and forward
+  (M4, M5); A and B are Enter and Esc, confirm and cancel as in every
+  gamepad menu, so a press out of habit does what it meant. The gamepad's
+  A/B/X/Y are the back buttons. The gyro moves the pointer while the thumb
+  is on the right stick (see Gyro aiming).
+- **One pad: mouse.** The right pad moves the pointer and its click is the
+  left button; the left pad scrolls and its click is the middle button.
+  Right click is QAM, between the pads, so the right thumb reaches both
+  main buttons. Every button is the desktop's: the back buttons are the
+  modifiers, the triggers Space and Backspace, the bumpers Tab and Delete,
+  so Ctrl-click and Shift-drag take one thumb. The face buttons and QAM
+  stay as in the controller; the rest (D-pad, sticks, View, Menu) do
+  nothing, and nothing reaches the gamepad. One rule to learn: touch a pad
+  and the whole controller is the desktop's.
+- **Both pads: keyboard.** The back buttons, triggers and bumpers keep
+  their keys, and the pads type (see Keyboard layer).
+- **A drag stays in the mouse.** While a pad's click holds its button, the
+  other thumb landing doesn't open the keyboard: that pad moves the pointer
+  along with the first, so a drag carries on past the pad's edge, where the
+  clicking thumb can't lift mid-click to start again. Meanwhile the left
+  pad doesn't scroll. Letting go of the click with both thumbs down opens
+  the keyboard, as both pads always do.
 - A layer change takes effect after 30 ms, so a brushed pad doesn't
   flicker the layer. Entering the keyboard plays a dull tone on both pads,
   leaving it a softer one.
-- Sticks and triggers in use keep their meaning across a layer change, as
-  held buttons do. Pad clicks use the undebounced layer, so a quick tap
-  still counts as a mouse click.
+- A held button, and sticks and triggers in use, keep the meaning they had
+  when pressed until released. Pad clicks use the undebounced layer, so a
+  quick tap still counts as a mouse click.
 
-| Button | Controller layer | Keyboard layer |
-|--------|---------------|----------------|
-| R4 / L4 / R5 / L5 | A / B / X / Y | Win / Shift / Alt / Ctrl |
-| A / B | Enter / Esc | — |
-| X / Y | back / forward (M4 / M5) | — |
-| D-pad | D-pad | — |
-| LB / RB | LB / RB | Tab / Delete |
-| LT / RT | LT / RT | Backspace / Space (a light pull) |
-| View / Menu | Start / Back | — |
-| Steam | the Guide button (see above) | chords only |
-| QAM | right click (M2) | — |
-| Right pad | pointer | types |
-| Right pad click | left click (M1) | types |
-| Left pad | scroll (pointer during a drag) | types |
-| Left pad click | middle click (M3) | types |
-| Right stick, touched | the gyro moves the pointer | — |
+| Button | Controller layer | Mouse layer | Keyboard layer |
+|--------|------------------|-------------|----------------|
+| R4 / L4 / R5 / L5 | A / B / X / Y | Win / Shift / Alt / Ctrl | Win / Shift / Alt / Ctrl |
+| A / B | Enter / Esc | Enter / Esc | — |
+| X / Y | back / forward (M4 / M5) | back / forward (M4 / M5) | — |
+| D-pad | D-pad | — | — |
+| LB / RB | LB / RB | Tab / Delete | Tab / Delete |
+| LT / RT | LT / RT | Backspace / Space (a light pull) | Backspace / Space (a light pull) |
+| View / Menu | Start / Back | — | — |
+| Steam | the Guide button (see above) | chords only | chords only |
+| QAM | right click (M2) | right click (M2) | — |
+| Right pad | — | pointer | types |
+| Right pad click | — | left click (M1) | types |
+| Left pad | — | scroll (pointer during a drag) | types |
+| Left pad click | — | middle click (M3) | types |
+| Right stick, touched | the gyro moves the pointer | the gyro moves the pointer | — |
 
 The arrows, the page keys and the media keys are key map keys (see
 Keyboard layer). Typing reaches Enter by lifting the right thumb to A, or
 as the key map's numpad Enter.
 
 The back buttons carry the primary functions because they are the easiest
-to reach. In the keyboard layer they are the modifiers, so Shift and Ctrl
-can be held with the left hand while a thumb lifts to drive the cursor.
+to reach. Outside the controller they are the modifiers, so Shift and Ctrl
+are held with the left hand while a thumb drives the cursor.
 
 ## Gyro aiming
 
@@ -314,7 +313,11 @@ switches, both on the Guide button:
   The gamepad on the left; the keyboard on the right, with the live
   key map under it. Each panel draws the controller with every button
   labelled for that layer; the layer the thumbs select is outlined and the
-  others fade. The outlined panel responds live: pressed buttons fill and
+  other fades. The mouse layer outlines both and splits them: the pads,
+  face buttons and QAM light in the gamepad panel, the back buttons,
+  bumpers and triggers in the keyboard panel, and the rest of each panel,
+  the key map included, stays dark, as those do nothing there. An outlined
+  panel responds live: pressed buttons fill and
   their labels light up, stick caps move in their rings, and a dot follows
   each thumb on its pad; a pad lights only while it is clicked. The Guide
   shows what the PC gets, not the raw input: in the gamepad panel each pad
@@ -330,9 +333,8 @@ switches, both on the Guide button:
   precision. A surface is lit while its thumb is on the pad (the right one
   also while the thumb is on the right stick, for the gyro), not while it
   moves: the output comes in bursts too quick to light by. A held button
-  stays lit in the panel of the layer
-  it was pressed in, as it keeps acting there, even after the thumbs move
-  on. Triggers fill as they are pulled in the controller panel; in the
+  stays lit where the layer it was pressed in says what it does, as it
+  keeps acting there, even after the thumbs move on. Triggers fill as they are pulled in the controller panel; in the
   desktop panels they are keys (Space, Backspace) and fill on or off at the
   firmware's thresholds. The key map shows its keys only while both thumbs
   are down; a zone with no key stays blank, like the inert centers. A cheat sheet lists the Guide button's gestures and chords;
@@ -391,9 +393,10 @@ How it works:
   on a Guide on/off press; `KT connected battery charge signal keymap low dev
   serial` about
   once a second and at once when a switch changes; `KB
-  buttons lt rt lx ly rx ry lpx lpy rpx rpy own0 own1 mx my mw fr fl`
+  buttons lt rt lx ly rx ry lpx lpy rpx rpy own0 own1 mx my mw fr fl own2`
   for the live drawing (buttons in hex, triggers 0..31, sticks and pads
-  -32..32, the held buttons each layer owns in hex, the mouse output's travel
+  -32..32, the held buttons each layer owns in hex (0 controller, 1
+  keyboard, 2 mouse, the numbers `KS` uses), the mouse output's travel
   wrapping at 16 bits, each pad's precision, right then left, from 0 fine to
   31 1:1, sent on a change at most every 8 ms). The button labels themselves are
   written into the Guide, which repaints at most about 60 times a

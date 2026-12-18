@@ -36,22 +36,22 @@ Going back to Valve's puck is a re-pair in Steam.
 
 ## How it works
 
-Both thumbs on the pads: keyboard. Anything else: an Xbox gamepad whose
-pads are the mouse.
+No thumb on a pad: an Xbox gamepad. One thumb on a pad: the mouse, with
+every button the desktop's. Both thumbs on the pads: keyboard.
 
-| Button | Controller layer | Keyboard layer |
-|---|---|---|
-| Right pad / click | pointer / left click | types |
-| Right stick, touched | the gyro moves the pointer | — |
-| Left pad / click | scroll / middle click | types |
-| QAM | right click | — |
-| A / B | Enter / Esc | — |
-| X / Y | back / forward | — |
-| L4 / L5 / R4 / R5 (back) | the gamepad's B / Y / A / X | Shift / Ctrl / Win / Alt |
-| LT / RT | triggers | Backspace / Space |
-| LB / RB | bumpers | Tab / Delete |
-| Sticks, d-pad, View, Menu | the gamepad's | — |
-| Steam | the Xbox Guide button; held, the LizardKing Guide | chords |
+| Button | Controller layer | Mouse layer | Keyboard layer |
+|---|---|---|---|
+| Right pad / click | — | pointer / left click | types |
+| Right stick, touched | the gyro moves the pointer | the gyro moves the pointer | — |
+| Left pad / click | — | scroll / middle click | types |
+| QAM | right click | right click | — |
+| A / B | Enter / Esc | Enter / Esc | — |
+| X / Y | back / forward | back / forward | — |
+| L4 / L5 / R4 / R5 (back) | the gamepad's B / Y / A / X | Shift / Ctrl / Win / Alt | Shift / Ctrl / Win / Alt |
+| LT / RT | triggers | Backspace / Space | Backspace / Space |
+| LB / RB | bumpers | Tab / Delete | Tab / Delete |
+| Sticks, d-pad, View, Menu | the gamepad's | — | — |
+| Steam | the Xbox Guide button; held, the LizardKing Guide | chords | chords |
 
 ## The keyboard
 

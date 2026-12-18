@@ -133,7 +133,9 @@ static int LK_TRIG_OFF = 12;
 // a bond silent this long has dropped; matches the Xbox mode's window
 #define LK_CONN_MS 1200u
 
-enum { LY_CTRL, LY_MOUSE, LY_KBD, LY_N };
+// the numbers are the layer the Guide is told (KS) and the order of its own
+// fields (KB)
+enum { LY_CTRL, LY_KBD, LY_MOUSE, LY_N };
 
 // Physical buttons that carry a meaning. Touch bits (pads, sticks, grips)
 // select layers and are never bound.
@@ -1153,7 +1155,7 @@ static void streamState(const uint8_t zone[2])
 {
 	// the Shift held, whether or not it reaches the host (the Guide holds
 	// the host's input while it's up, and its key map still shifts)
-	bool shift = s_own[LY_KBD] & TB_L4;
+	bool shift = (s_own[LY_MOUSE] | s_own[LY_KBD]) & TB_L4;
 	// a bit per pad holding Sleep or Power, for the key map's fill
 	uint8_t hold = 0;
 	for (int i = 0; i < 2; i++)
@@ -1170,7 +1172,7 @@ static void streamState(const uint8_t zone[2])
 }
 
 // Live input for the Guide's controller drawing: "KB buttons lt rt lx ly rx
-// ry lpx lpy rpx rpy own0 own1 mx my mw fr fl" (buttons in hex as the Guide
+// ry lpx lpy rpx rpy own0 own1 mx my mw fr fl own2" (buttons in hex as the Guide
 // sees them, with derived pad clicks and trigger bits; triggers 0..31; sticks
 // and pad positions -32..32, pads 0 when untouched; ownN in hex, the held
 // buttons that belong to layer N, so a button held across a layer change
@@ -1212,18 +1214,19 @@ static void streamInput(const PuckInput &in, uint32_t b, uint32_t now)
 	if (b == lastB && !memcmp(cur, last, sizeof cur) &&
 	    !memcmp(own, lastOwn, sizeof own))
 		return;
-	if (now - lastMs < 8 || !Serial || Serial.availableForWrite() < 104)
+	if (now - lastMs < 8 || !Serial || Serial.availableForWrite() < 114)
 		return;
 	lastB = b;
 	lastMs = now;
 	memcpy(last, cur, sizeof cur);
 	memcpy(lastOwn, own, sizeof own);
 	Serial.printf(
-		"KB %lx %d %d %d %d %d %d %d %d %d %d %lx %lx %d %d %d %d %d\n",
+		"KB %lx %d %d %d %d %d %d %d %d %d %d %lx %lx %d %d %d %d %d %lx\n",
 		(unsigned long)b, cur[0], cur[1], cur[2], cur[3], cur[4],
 		cur[5], cur[6], cur[7], cur[8], cur[9],
 		(unsigned long)own[LY_CTRL], (unsigned long)own[LY_KBD],
-		cur[10], cur[11], cur[12], cur[13], cur[14]);
+		cur[10], cur[11], cur[12], cur[13], cur[14],
+		(unsigned long)own[LY_MOUSE]);
 }
 
 void lkDumpKeymap()
