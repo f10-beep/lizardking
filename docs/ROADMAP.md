@@ -19,8 +19,8 @@ pass.
 
 Launch feature (in the first release): gyro aiming.
 
-- **Gyro aiming** (launch): built, on the right stick's touch
-  (docs/DESIGN.md, Gyro aiming). Felt right in Jumpspace on the right pad,
+- **Gyro aiming** (launch): built, on the right stick's touch while
+  Guide + R3 has it on (docs/DESIGN.md, Gyro aiming). Felt right in Jumpspace on the right pad,
   before it moved to the stick; try it there again, then another gyro
   shooter, then tune the sensitivity with a wider group, existing
   gyro players among them, before release (`make tune` sets them live).

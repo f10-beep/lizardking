@@ -366,11 +366,14 @@ static uint8_t s_sentSystem;
 // Sleep or Power acted, and the pads have not yet been let go (see hostOff)
 static bool s_settling;
 static float s_carryX, s_carryY, s_carryW;
-// the Guide button (see guideButton); the puck owns the key map switches
-// and the Guide follows the "KT" line
+// the Guide button (see guideButton); the puck owns the switches and the
+// Guide follows the "KT" line
 // key map: 0 off, 1 large, 2 small
 static uint8_t s_keymapSize = 1;
 static bool s_keymapLow = true;
+// gyro aiming, off at every boot: a touch on the right stick is too common in
+// play for it to move the mouse unasked
+static bool s_gyro;
 static uint32_t s_guideTapUntil, s_bumpAgainAt, s_statusMs;
 
 bool g_lkGyroTrace;
@@ -1472,9 +1475,10 @@ static void gyroRest(const int16_t g[3])
 }
 
 // The gyro's movement this report, for the pointer while the thumb is on the
-// right stick: the controller's own two axes (x right, z out of its face, so
-// turning right and tilting the top up read negative), less what they read at
-// rest. The stick's touch, not the right pad's: gyro players expect it on the
+// right stick: the controller's own two axes, tilting the top up or down (x
+// right, top up reads negative) and rolling it left or right (y toward the
+// top, right side down reads negative), less what they read at rest. The
+// stick's touch, not the right pad's: gyro players expect it on the
 // stick, where the thumb already is in a game (the stick stays the gamepad's),
 // and a pad carrying the gyro would drift with the hands on a train or in a
 // car.
@@ -1499,7 +1503,7 @@ static void gyroStep(const PuckInput &in, bool aiming, float *dx, float *dy)
 		return;
 	const float *rest = s_gyroRest[s_slot];
 	float k = dtUs * 1e-6f * LK_GYRO_SENS / LK_GYRO_PER_DPS;
-	*dx = (rest[2] - in.gz) * k;
+	*dx = (rest[1] - in.gy) * k;
 	*dy = (rest[0] - in.gx) * k;
 }
 
@@ -1517,17 +1521,17 @@ static void travelStep(int dx, int dy, int wheel)
 
 // In the mouse layer the pads are the mouse: right pad = pointer,
 // left pad = circular wheel. During a drag the left pad moves the pointer
-// too. The gyro moves the pointer while the thumb is on the right stick; the
-// controller reports one touch per side and the stick wins, so thumb and gyro
-// never drive the pointer together, and moving from pad to stick stops a coast
-// as landing back on the pad does.
+// too. With gyro aiming on (Guide + R3), the gyro moves the pointer while the
+// thumb is on the right stick; the controller reports one touch per side and
+// the stick wins, so thumb and gyro never drive the pointer together, and
+// moving from pad to stick stops a coast as landing back on the pad does.
 static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 {
 	bool rTouch = in.buttons & TB_RPADT, lTouch = in.buttons & TB_LPADT;
 	// the pointer moves outside the keyboard: by the pads in the mouse
 	// layer, by the gyro in the controller layer too
 	bool pointing = touchLayer != LY_KBD && s_layer != LY_KBD;
-	bool stick = in.buttons & TB_RSTICKT, aiming = pointing && stick;
+	bool aiming = pointing && s_gyro && (in.buttons & TB_RSTICKT);
 	bool drag = pointing && dragging();
 	float rx = (float)s_pad[PAD_R].dx / LK_PX_DIV;
 	float ry = (float)-s_pad[PAD_R].dy / LK_PX_DIV;
@@ -1535,7 +1539,7 @@ static void mouseStep(const PuckInput &in, uint8_t touchLayer, uint32_t now)
 	float ly = (float)-s_pad[PAD_L].dy / LK_PX_DIV;
 	float gx, gy, fx, fy, lfx, lfy;
 	gyroStep(in, aiming, &gx, &gy);
-	driveStep(s_pointer, LK_POINTER, pointing && (rTouch || stick), rTouch,
+	driveStep(s_pointer, LK_POINTER, (pointing && rTouch) || aiming, rTouch,
 		  in.rpz, rx + gx, ry + gy, &fx, &fy);
 	driveStep(s_drag, LK_POINTER, drag && lTouch, lTouch, in.lpz, lx, ly,
 		  &lfx, &lfy);
@@ -1613,6 +1617,13 @@ static void guideChord(uint32_t btn, uint32_t now)
 	if (btn & (TB_Y | TB_B)) {
 		s_holdBtn = btn & TB_Y ? TB_Y : TB_B;
 		s_holdSince = now;
+		return;
+	}
+	// a click of the stick the gyro aims from
+	if (btn & TB_R3) {
+		s_gyro = !s_gyro;
+		confirm(s_gyro);
+		s_statusMs = 0;
 		return;
 	}
 	if (!(btn & (TB_X | TB_A)))
@@ -1840,10 +1851,10 @@ void LizardKingController::emit(uint8_t slot, uint32_t generation,
 }
 
 // Status for the Guide, about once a second while it holds the port:
-// "KT connected battery% charge signal keymap low dev serial" (charge as in report
-// 0x43: 1 discharging, 2 charging, 4 charged, 0 unknown; signal in -dBm, 0 =
-// no sample yet; keymap the key map's size, 0 off, 1 large, 2 small, and low
-// its place; dev, the console
+// "KT connected battery% charge signal keymap low gyro dev serial" (charge as
+// in report 0x43: 1 discharging, 2 charging, 4 charged, 0 unknown; signal in
+// -dBm, 0 = no sample yet; keymap the key map's size, 0 off, 1 large, 2 small,
+// and low its place; gyro, gyro aiming on; dev, the console
 // has the key map or a feel constant off what ships, see lkTune; serial,
 // from its bond, the connected controller's, else the paired one's, or "-").
 static bool devOverrides();
@@ -1875,8 +1886,9 @@ static void streamStatus(uint32_t now)
 		if (!serial[0])
 			strcpy(serial, "-");
 	}
-	Serial.printf("KT %d %u %u %d %d %d %d %s\n", on ? 1 : 0, batt, charge,
-		      rssi, s_keymapSize, s_keymapLow, devOverrides(), serial);
+	Serial.printf("KT %d %u %u %d %d %d %d %d %s\n", on ? 1 : 0, batt,
+		      charge, rssi, s_keymapSize, s_keymapLow, s_gyro,
+		      devOverrides(), serial);
 }
 
 void LizardKingController::task()

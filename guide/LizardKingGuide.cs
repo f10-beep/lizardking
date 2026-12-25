@@ -22,7 +22,7 @@
 // It reads the puck's serial port. The key table comes from the firmware
 // ("~m" -> "KM" lines), so it always matches the flashed layout. "KS" lines
 // report the layer, both thumbs' zones and Shift; "KT" carries the status
-// and the key map switches, which
+// and the switches (key map, gyro), which
 // the puck owns; "KG" turns the Guide on or off.
 //
 // Started from the puck's drive it asks to install, copies itself to the
@@ -103,11 +103,12 @@ namespace LizardKing
 
 	// status ("KT"): charge as in the controller's report 0x43 (1
 	// discharging, 2 charging, 4 charged, 0 unknown); signal in -dBm, 0 = no
-	// sample yet; the key map switches, owned by the puck; Dev, the puck's
-	// key map or feel constants changed from the console since it booted
+	// sample yet; the key map and gyro switches, owned by the puck; Dev, the
+	// puck's key map or feel constants changed from the console since it
+	// booted
 	struct CtlStatus
 	{
-		public bool Connected, KeymapLow, Dev;
+		public bool Connected, KeymapLow, Gyro, Dev;
 		// the controller's serial, from its bond: the connected one's, else
 		// the paired one's ("-" if none)
 		public string Serial;
@@ -857,7 +858,7 @@ namespace LizardKing
 					inp.StraightL = int.Parse(f[19]);
 				}
 				Hand(inp, null);
-			} else if (f[0] == "KT" && f.Length == 9) {
+			} else if (f[0] == "KT" && f.Length == 10) {
 				var st = new CtlStatus();
 				st.Connected = f[1] == "1";
 				st.Battery = int.Parse(f[2]);
@@ -865,8 +866,9 @@ namespace LizardKing
 				st.Rssi = int.Parse(f[4]);
 				st.KeymapSize = int.Parse(f[5]);
 				st.KeymapLow = f[6] == "1";
-				st.Dev = f[7] == "1";
-				st.Serial = f[8];
+				st.Gyro = f[7] == "1";
+				st.Dev = f[8] == "1";
+				st.Serial = f[9];
 				app.Post(delegate { app.OnStatus(st); });
 			} else if (f[0] == "KV" && f.Length == 2) {
 				outdated = !tried && Install.OlderThan(f[1]);
@@ -961,6 +963,7 @@ namespace LizardKing
 			demoStatus.Rssi = 58;
 			demoStatus.KeymapSize = 1;
 			demoStatus.KeymapLow = true;
+			demoStatus.Gyro = true;
 			app.Post(delegate { app.OnStatus(demoStatus); });
 			var fake = new Thread(delegate() { FakeInput(app); });
 			fake.IsBackground = true;
@@ -2481,6 +2484,8 @@ namespace LizardKing
 					[status.KeymapSize % 3],
 				status.KeymapLow ? "Guide + A: key map up" :
 						   "Guide + A: key map down",
+				status.Gyro ? "Guide + R3: gyro off" :
+					      "Guide + R3: gyro on",
 				"Guide + Y: controller off",
 			};
 			// a puck tuned from the console isn't showing what ships
@@ -2536,6 +2541,9 @@ namespace LizardKing
 				   input.Own2 & (panel == 0 ? MouseControls :
 							      KeyControls);
 			inp.Buttons = own | (on ? input.Buttons & live & ~dark : 0);
+			// with the gyro off the stick's touch moves nothing
+			if (!status.Gyro)
+				inp.Buttons &= ~Btn.RStickT;
 			if ((dark & Btn.L3) != 0)
 				inp.LX = inp.LY = 0;
 			if ((dark & Btn.R3) != 0)
@@ -3198,6 +3206,10 @@ namespace LizardKing
 				if (!guideUp)
 					toast.Say(st.KeymapLow ? "Key map bottom" :
 								 "Key map top");
+			}
+			if (hasSwitches && st.Gyro != last.Gyro) {
+				if (!guideUp)
+					toast.Say(st.Gyro ? "Gyro on" : "Gyro off");
 			}
 			bool lost = hasSwitches && last.Connected && !st.Connected;
 			hasSwitches = true;
