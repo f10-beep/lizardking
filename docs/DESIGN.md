@@ -129,12 +129,14 @@ is a hands-off moment anyway: you stop to read.
 |-------|------|-------------------------|
 | Guide + X | key map large / small / off | yes |
 | Guide + A | key map up / down | yes |
+| Guide + R3 | gyro aiming on / off | no |
 | Guide + Y | the controller off, on release | no |
 | Guide + Y, held 3 s | the puck restarts as its install drive | no |
 | Guide + B, held 3 s | the puck restarts to pair a controller | no |
 
-- **Left thumb on Guide, right thumb on a face button,** for every one. X and
-  Y are Steam's own, the keyboard and the controller off.
+- **Left thumb on Guide, right thumb on a face button,** for every one but
+  the gyro's, which clicks the stick the gyro aims from. X and Y are
+  Steam's own, the keyboard and the controller off.
 - Off waits for the release, so holding on looks like nothing happening, and
   OpenPuck asks for 2 s: the held chords take 3. Much longer and the controller
   turns itself off, as it does after some 5 s of Guide.
@@ -160,8 +162,8 @@ Three layers, and every hand position means one thing:
   the pointer and are always the desktop's. X and Y are back and forward
   (M4, M5); A and B are Enter and Esc, confirm and cancel as in every
   gamepad menu, so a press out of habit does what it meant. The gamepad's
-  A/B/X/Y are the back buttons. The gyro moves the pointer while the thumb
-  is on the right stick (see Gyro aiming).
+  A/B/X/Y are the back buttons. With gyro aiming on, the gyro moves the
+  pointer while the thumb is on the right stick (see Gyro aiming).
 - **One pad: mouse.** The right pad moves the pointer and its click is the
   left button; the left pad scrolls and its click is the middle button.
   Right click is QAM, between the pads, so the right thumb reaches both
@@ -201,7 +203,7 @@ Three layers, and every hand position means one thing:
 | Right pad click | — | left click (M1) | types |
 | Left pad | — | scroll (pointer during a drag) | types |
 | Left pad click | — | middle click (M3) | types |
-| Right stick, touched | the gyro moves the pointer | the gyro moves the pointer | — |
+| Right stick, touched | gyro on: the gyro moves the pointer | gyro on: the gyro moves the pointer | — |
 
 The arrows, the page keys and the media keys are key map keys (see
 Keyboard layer). Typing reaches Enter by lifting the right thumb to A, or
@@ -213,9 +215,12 @@ are held with the left hand while a thumb drives the cursor.
 
 ## Gyro aiming
 
-While the thumb touches the right stick (outside the keyboard), the gyro moves
-the pointer with no coast, so lifting the thumb ratchets the aim; there is no
-separate switch. The stick stays the gamepad's, so a game can aim with stick
+Guide + R3 turns gyro aiming on and off; it is off at every boot. A thumb
+rests on the right stick through most of play, so the touch alone is too
+common a gesture to move the mouse unasked: the switch is for the moments
+that want gyro aim. While it is on and the thumb touches the right stick
+(outside the keyboard), the gyro moves the pointer with no coast, so lifting
+the thumb ratchets the aim. The stick stays the gamepad's, so a game can aim with stick
 and gyro at once (as Steam Input's gyro-to-mouse setups do), and a game that
 wants WASD gets it from Steam Input on the left stick while still taking our
 mouse.
@@ -286,7 +291,7 @@ switches, both on the Guide button:
   key map under it. Each panel draws the controller with every button
   labelled for that layer; the layer the thumbs select is outlined and the
   other fades. The mouse layer outlines both and splits them: the pads,
-  the right stick's touch (the gyro), face buttons and QAM light in the
+  the right stick's touch (the gyro, while it is on), face buttons and QAM light in the
   gamepad panel, the back buttons,
   bumpers and triggers in the keyboard panel, and the rest of each panel,
   the key map included, stays dark, as those do nothing there. An outlined
@@ -304,7 +309,7 @@ switches, both on the Guide button:
   blur. Each inner zone is two thirds of the pad while its thumb moves
   fine and shrinks to one third as it nears 1:1, so its size shows the
   precision. A surface is lit while its thumb is on the pad (the right one
-  also while the thumb is on the right stick, for the gyro), not while it
+  also while the thumb is on the right stick, for the gyro when it is on), not while it
   moves: the output comes in bursts too quick to light by. A held button
   stays lit where the layer it was pressed in says what it does, as it
   keeps acting there, even after the thumbs move on. Triggers fill as they are pulled in the controller panel; in the

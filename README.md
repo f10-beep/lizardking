@@ -19,9 +19,9 @@ product: a full gamepad, mouse and keyboard, with or without Steam.
   Xbox pad while the trackpads are a tuned mouse: light clicks, precise
   aim, glide, momentum scroll, haptics. Rest both thumbs on the pads and they type
   every key a keyboard has. On a table, it's a full trackpad mouse.
-- **Gyro aiming in any game.** With a thumb resting on the right stick the
-  gyro moves the mouse, so every game that aims with a mouse gets gyro aim,
-  no config needed.
+- **Gyro aiming in any game.** Guide + R3 turns it on; then with a thumb
+  resting on the right stick the gyro moves the mouse, so every game that
+  aims with a mouse gets gyro aim, no config needed.
 - **One consistent layout.** The same controller on the desktop, at the
   login screen and in games, so what your hands learn holds everywhere.
 - **Wake the PC from the couch,** and put it to sleep from the pads.
@@ -42,7 +42,7 @@ every button the desktop's. Both thumbs on the pads: keyboard.
 | Button | Controller layer | Mouse layer | Keyboard layer |
 |---|---|---|---|
 | Right pad / click | — | pointer / left click | types |
-| Right stick, touched | the gyro moves the pointer | the gyro moves the pointer | — |
+| Right stick, touched | gyro on: the gyro moves the pointer | gyro on: the gyro moves the pointer | — |
 | Left pad / click | — | scroll / middle click | types |
 | QAM | right click | right click | — |
 | A / B | Enter / Esc | Enter / Esc | — |
